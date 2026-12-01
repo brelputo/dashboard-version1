@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-11-27-financial-audit-2';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-01-net-worth-all-accounts';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -973,6 +973,40 @@ function nwInvested(y, mi) { return activeAcctType() === 'savings' ? 0 : investe
 function nwGoalsIncluded() { try { return localStorage.getItem('nw_goals_in_cash') === '1'; } catch (_) { return false; } }
 function setNwGoalsIncluded(on) { try { localStorage.setItem('nw_goals_in_cash', on ? '1' : '0'); } catch (_) { } renderNetWorth(); }
 
+function nwUnlinkedIncluded() { try { return localStorage.getItem('nw_unlinked_invest') === '1'; } catch (_) { return false; } }
+function setNwUnlinkedIncluded(on) { try { localStorage.setItem('nw_unlinked_invest', on ? '1' : '0'); } catch (_) { } renderNetWorth(); }
+
+// Everything Net Worth needs from ONE account. Runs inside withAccount(), so the account you are looking at is not changed.
+function nwReadAccount(yr, mIdx, type) {
+    const sy = String(yr);
+    ensureYearDatasetsExist(sy); syncRolloverBalances(sy);
+    const prevDate = new Date(yr, mIdx - 1, 1);
+    if (prevDate.getFullYear() !== yr && allYears.includes(String(prevDate.getFullYear()))) { ensureYearDatasetsExist(String(prevDate.getFullYear())); syncRolloverBalances(String(prevDate.getFullYear())); }
+    const absIdx = k => { const m = rawMonthNames.find(n => k.startsWith(n)); return m ? parseInt(k.slice(m.length), 10) * 12 + rawMonthNames.indexOf(m) : null; };
+    const target = yr * 12 + mIdx;
+    let startedAt = null;
+    const unl = {};                       // paid money put into "Investment" that is NOT linked to one of your accounts, per month
+    Object.keys(datasets).forEach(k => {
+        const n = absIdx(k); if (n === null) return;
+        const lines = (datasets[k] && datasets[k].data) || [];
+        if (lines.some(t => !isRolloverTx(t))) startedAt = startedAt === null ? n : Math.min(startedAt, n);
+        if (type !== 'savings') lines.forEach(t => {
+            if (isRolloverTx(t) || t.xfer || !txIsPaid(t)) return;
+            const d = parseFloat(t.debit) || 0;
+            if (d > 0 && INVEST_RE.test(t.cost || '')) unl[n] = (unl[n] || 0) + d;
+        });
+    });
+    const unlThrough = n => Object.keys(unl).reduce((s, k) => s + (Number(k) <= n ? unl[k] : 0), 0);
+    return {
+        startedAt, target,
+        cash: cashBalanceFor(rawMonthNames[mIdx] + yr), prev: cashBalanceFor(monthKeyOfDate(prevDate)),
+        months: rawMonthNames.map((m, i) => cashBalanceFor(m + yr)),
+        goals: (savingsGoals || []).reduce((a, g) => a + (Number(g.saved) || 0), 0),
+        unl: unlThrough(target), unlPrev: unlThrough(target - 1),
+        unlMonths: rawMonthNames.map((m, i) => unlThrough(yr * 12 + i))
+    };
+}
+
 function renderNetWorth() {
     const box = document.getElementById('nw-body');
     if (!box) return;
@@ -980,65 +1014,96 @@ function renderNetWorth() {
     const mName = rawMonthNames.find(m => key.startsWith(m));
     if (!mName) { box.innerHTML = ''; return; }
     const yr = parseInt(key.slice(mName.length), 10), mIdx = rawMonthNames.indexOf(mName);
-    const prevDate = new Date(yr, mIdx - 1, 1), prevKey = monthKeyOfDate(prevDate);
+    const prevDate = new Date(yr, mIdx - 1, 1);
     const curLabel = SHORT_MONTHS[mIdx] + ' ' + yr, prevLabel = SHORT_MONTHS[prevDate.getMonth()] + ' ' + prevDate.getFullYear();
-    const curFull = new Date(yr, mIdx, 1).toLocaleString('en-AU', { month: 'long' });
     const prevFull = prevDate.toLocaleString('en-AU', { month: 'long' });
-    document.getElementById('nw-sub').textContent = `${curLabel} against ${prevLabel}`;
+    captureActiveAccount();
+    const empty = { startedAt: null, target: yr * 12 + mIdx, cash: 0, prev: 0, months: [], goals: 0, unl: 0, unlPrev: 0, unlMonths: [] };
+    const infos = accounts.map(a => {
+        const r = withAccount(a.id, () => nwReadAccount(yr, mIdx, a.type)) || empty;
+        const bal = r.cash || 0;
+        const existedPrev = r.startedAt !== null && r.startedAt <= r.target - 1;
+        const started = r.startedAt !== null && r.startedAt <= r.target;
+        return { a, r, bal, started, existedPrev, before: existedPrev ? (r.prev || 0) : null };
+    });
+    document.getElementById('nw-sub').textContent = `All ${infos.length === 1 ? 'your account' : infos.length + ' accounts'} together · ${curLabel} against ${prevLabel}`;
 
-    const included = nwGoalsIncluded();
-    const goalsSaved = savingsGoals.reduce((a, g) => a + (Number(g.saved) || 0), 0);
-    const cash = cashBalanceFor(key) || 0, cashPrev = cashBalanceFor(prevKey);
-    const inv = nwInvested(yr, mIdx), invPrev = nwInvested(yr, mIdx - 1);
-    const goalsPart = included ? 0 : goalsSaved;
-    const total = cash + inv + goalsPart;
-    const hasPrev = cashPrev !== null;
-    const totalPrev = hasPrev ? cashPrev + invPrev + goalsPart : null;
-    const td = hasPrev ? total - totalPrev : 0, cd = hasPrev ? cash - cashPrev : 0, id = inv - invPrev;
+    const goalsIncluded = nwGoalsIncluded(), unlOn = nwUnlinkedIncluded();
+    const goalsSaved = infos.reduce((s, i) => s + i.r.goals, 0);
+    const goalsPart = goalsIncluded ? 0 : goalsSaved;
+    const unlNow = infos.reduce((s, i) => s + i.r.unl, 0), unlPrev = infos.reduce((s, i) => s + i.r.unlPrev, 0);
+    const sumBal = infos.reduce((s, i) => s + i.bal, 0);
+    const total = sumBal + goalsPart + (unlOn ? unlNow : 0);
+
+    // compare with last month using only the accounts that already existed then, so a newly added account never looks like growth
+    const cmp = infos.filter(i => i.existedPrev), newOnes = infos.filter(i => i.started && !i.existedPrev);
+    const hasPrev = cmp.length > 0 && newOnes.length === 0;   // no fair total comparison in a month when an account was added
+    const cmpNow = cmp.reduce((s, i) => s + i.bal, 0), cmpPrev = cmp.reduce((s, i) => s + i.before, 0);
+    const td = hasPrev ? (cmpNow - cmpPrev) + (unlOn ? unlNow - unlPrev : 0) : 0;
+    const totalPrev = hasPrev ? cmpPrev + goalsPart + (unlOn ? unlPrev : 0) : 0;
     const pctOf = (d, base) => (base && Math.abs(base) > 0.005) ? (d / Math.abs(base)) * 100 : null;
-
+    const money = v => (v < 0 ? '−' : '') + fmt(Math.abs(v));
     const delta = (d, base, show) => !show ? '<div class="mv-kpi-prev">No earlier month to compare with.</div>' :
         `<div class="mv-kpi-delta">${mvPill(d, pctOf(d, base), mvTone(d, true))}<span class="mv-amt ${mvTone(d, true)}">${Math.abs(d) < 0.005 ? '' : (d > 0 ? '+' : '−') + fmt(Math.abs(d))}</span></div>`;
-    const card = (label, icon, val, help, desc, dHtml, cls) => `
+    const card = (label, icon, val, help, desc, dHtml) => `
         <div class="card mv-kpi">
             <div class="mv-kpi-top"><span>${label}<button type="button" class="help" data-help="${esc(help)}" aria-label="What is ${esc(label)}?">?</button></span><span aria-hidden="true">${icon}</span></div>
-            <div class="mv-kpi-val ${cls || ''}">${val < 0 ? '−' : ''}${fmt(Math.abs(val))}</div>
+            <div class="mv-kpi-val">${money(val)}</div>
             <div class="iv-desc">${esc(desc)}</div>
             ${dHtml}
         </div>`;
+    const ofType = (t, list) => list.filter(i => (i.a.type === 'savings') === (t === 'savings'));
+    const grp = t => { const all = ofType(t, infos), c = ofType(t, cmp); return { n: all.length, bal: all.reduce((s, i) => s + i.bal, 0), cNow: c.reduce((s, i) => s + i.bal, 0), cPrev: c.reduce((s, i) => s + i.before, 0), has: c.length > 0 }; };
+    const ev = grp('everyday'), sv = grp('savings');
 
-    // hero
-    let heroCls = 'flat', heroIc = '＝', heroTxt = `Your net worth is <strong>${total < 0 ? '−' : ''}${fmt(Math.abs(total))}</strong>.`;
+    // headline
+    let heroCls = 'flat', heroIc = '＝', heroTxt = `Your net worth is <strong>${money(total)}</strong>${infos.length > 1 ? ` across your ${infos.length} accounts` : ''}.`;
     if (hasPrev && Math.abs(td) >= 0.005) {
         heroCls = td > 0 ? 'down' : 'up'; heroIc = td > 0 ? '▲' : '▼';
-        heroTxt += ` That is <strong>${fmt(Math.abs(td))} ${td > 0 ? 'more' : 'less'}</strong> than at the end of ${esc(prevFull)} (cash and invested).`;
-    }
+        heroTxt += ` That is <strong>${fmt(Math.abs(td))} ${td > 0 ? 'more' : 'less'}</strong> than at the end of ${esc(prevFull)}.`;
+    } else if (hasPrev) heroTxt += ` That is the same as at the end of ${esc(prevFull)}.`;
+    if (newOnes.length) heroTxt += ` <span class="nw-hero-note">${esc(newOnes.map(i => i.a.name).join(', '))} ${newOnes.length > 1 ? 'were' : 'was'} added this month, so there is nothing fair to compare the total with. Money moved into a new account is not a gain or a loss.</span>`;
 
-    // composition bar
-    const parts = [{ n: 'Cash', v: cash, c: 'cash' }, { n: 'Savings goals', v: goalsPart, c: 'goals' }, { n: 'Invested', v: inv, c: 'inv' }];
-    const pos = parts.filter(p => p.v > 0), posTotal = pos.reduce((a, p) => a + p.v, 0);
-    const comp = (posTotal > 0 && cash >= 0) ? `
+    // account-by-account table
+    const palette = ['#3987e5', '#10b981', '#f59e0b', '#a78bfa', '#ec4899', '#14b8a6', '#ef4444', '#84cc16'];
+    const items = infos.map((i, n) => ({ name: i.a.name, kind: i.a.type === 'savings' ? 'Savings & Investing' : 'Everyday', v: i.bal, color: palette[n % palette.length],
+        change: !i.started ? '<span class="nw-na">Not started yet</span>' : (!i.existedPrev ? '<span class="nw-na">New this month</span>' :
+            `<span class="mv-amt ${mvTone(i.bal - i.before, true)}">${Math.abs(i.bal - i.before) < 0.005 ? 'No change' : (i.bal > i.before ? '+' : '−') + fmt(Math.abs(i.bal - i.before))}</span>`) }));
+    if (goalsPart > 0) items.push({ name: 'Savings goals', kind: 'Set aside in goals', v: goalsPart, color: '#94a3b8', change: '<span class="nw-na">—</span>' });
+    if (unlOn && unlNow > 0) items.push({ name: 'Investments not linked to an account', kind: 'At cost', v: unlNow, color: '#64748b', change: `<span class="mv-amt ${mvTone(unlNow - unlPrev, true)}">${Math.abs(unlNow - unlPrev) < 0.005 ? 'No change' : '+' + fmt(unlNow - unlPrev)}</span>` });
+    const tbl = `
         <div class="card" style="margin-bottom:16px">
-            <div class="card-header"><h2>What it is made of</h2></div>
-            <div class="nw-bar" role="img" aria-label="${esc(pos.map(p => p.n + ' ' + ((p.v / posTotal) * 100).toFixed(0) + '%').join(', '))}">${pos.map(p => `<span class="nw-seg ${p.c}" style="width:${((p.v / posTotal) * 100).toFixed(2)}%" title="${esc(p.n + ': ' + fmt(p.v))}"></span>`).join('')}</div>
-            <div class="mv-legend">${pos.map(p => `<span><i class="nw-sw ${p.c}"></i>${esc(p.n)} ${fmt(p.v)} · ${((p.v / posTotal) * 100).toFixed(0)}%</span>`).join('')}</div>
+            <div class="card-header"><h2>Account by account</h2><span style="font-size:0.76rem;color:var(--text-muted)">Money in each account at the end of ${esc(curLabel)}</span></div>
+            <div class="table-container-clean"><table>
+                <thead><tr><th>Account</th><th class="col-num">Balance</th><th class="col-num">Change vs ${esc(SHORT_MONTHS[prevDate.getMonth()])}</th></tr></thead>
+                <tbody>${items.map(it => `<tr><td><i class="nw-sw" style="background:${it.color}"></i> <strong>${esc(it.name)}</strong><br><small style="color:var(--text-muted)">${esc(it.kind)}</small></td><td class="col-num">${money(it.v)}</td><td class="col-num">${it.change}</td></tr>`).join('')}
+                <tr class="nw-total-row"><td><strong>Net worth</strong></td><td class="col-num"><strong>${money(total)}</strong></td><td class="col-num">${hasPrev ? `<span class="mv-amt ${mvTone(td, true)}">${Math.abs(td) < 0.005 ? 'No change' : (td > 0 ? '+' : '−') + fmt(Math.abs(td))}</span>` : '<span class="nw-na">—</span>'}</td></tr></tbody>
+            </table></div>
+        </div>`;
+
+    // what it is made of
+    const pos = items.filter(p => p.v > 0), posTotal = pos.reduce((a, p) => a + p.v, 0);
+    const comp = (posTotal > 0 && pos.length > 1) ? `
+        <div class="card" style="margin-bottom:16px">
+            <div class="card-header"><h2>Where your money is</h2></div>
+            <div class="nw-bar" role="img" aria-label="${esc(pos.map(p => p.name + ' ' + ((p.v / posTotal) * 100).toFixed(0) + '%').join(', '))}">${pos.map(p => `<span class="nw-seg" style="background:${p.color};width:${((p.v / posTotal) * 100).toFixed(2)}%"></span>`).join('')}</div>
+            <div class="mv-legend">${pos.map(p => `<span><i class="nw-sw" style="background:${p.color}"></i>${esc(p.name)} · ${((p.v / posTotal) * 100).toFixed(0)}%</span>`).join('')}</div>
         </div>` : '';
 
-    // trend: cash and invested by month, up to the latest month that has happened
+    // trend: total of all accounts at the end of each month, up to the latest month that has happened
     const t0 = startOfToday(), thisStart = new Date(t0.getFullYear(), t0.getMonth(), 1);
     const rows = [];
     for (let i = 0; i < 12; i++) {
         if (new Date(yr, i, 1) > thisStart) break;
-        const c = cashBalanceFor(rawMonthNames[i] + yr);
-        if (c === null) continue;
-        const v = nwInvested(yr, i);
-        rows.push({ i, cash: c, inv: v, tot: c + v });
+        if (!infos.some(x => x.r.startedAt !== null && x.r.startedAt <= yr * 12 + i)) continue;
+        const tot = infos.reduce((s, x) => s + ((x.r.startedAt !== null && x.r.startedAt <= yr * 12 + i) ? (x.r.months[i] || 0) : 0), 0) + goalsPart + (unlOn ? infos.reduce((s, x) => s + (x.r.unlMonths[i] || 0), 0) : 0);
+        rows.push({ i, tot });
     }
     let trend = '<div class="empty-note">Not enough months to draw a trend yet.</div>';
     if (rows.length >= 2) {
         const W = Math.max(320, Math.min(960, Math.round((box.clientWidth || 640) - 44))), H = W < 500 ? 220 : 250;
         const pl = 62, pr = 18, pt = 16, pb = 30, iw = W - pl - pr, ih = H - pt - pb;
-        const all = rows.flatMap(r => [r.cash, r.inv, r.tot]);
+        const all = rows.map(r => r.tot);
         let lo = Math.min(0, ...all), hi = Math.max(100, ...all);
         const step = mvNiceStep(hi - lo, 4);
         lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
@@ -1046,28 +1111,28 @@ function renderNetWorth() {
         let grid = '', xl = '';
         for (let v = lo; v <= hi + 1e-6; v += step) grid += `<line class="mv-grid-line" x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="mv-axis" x="${pl - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${Math.abs(hi) >= 10000 ? fmtCompact.format(v) : fmt(v).replace('.00', '')}</text>`;
         for (let k = 0; k < 12; k++) if (W >= 500 || k % 2 === 0) xl += `<text class="mv-axis" x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${SHORT_MONTHS[k]}</text>`;
-        const path = f => rows.map((r, n) => (n ? 'L' : 'M') + x(r.i).toFixed(1) + ',' + y(r[f]).toFixed(1)).join('');
-        const dots = f => rows.map(r => `<circle class="nw-dot ${f}${r.i === mIdx ? ' sel' : ''}" cx="${x(r.i).toFixed(1)}" cy="${y(r[f]).toFixed(1)}" r="${r.i === mIdx ? 5 : 3}"><title>${esc(SHORT_MONTHS[r.i] + ' ' + yr + ': ' + ({ cash: 'cash ', inv: 'invested ', tot: 'together ' }[f]) + fmt(r[f]))}</title></circle>`).join('');
-        trend = `<div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash and money invested by month in ${yr}">${grid}${xl}
-            <path class="nw-line cash" d="${path('cash')}"/><path class="nw-line inv" d="${path('inv')}"/><path class="nw-line tot" d="${path('tot')}"/>${dots('cash')}${dots('inv')}${dots('tot')}</svg></div>
-            <div class="mv-legend"><span><i class="nw-sw cash"></i>Cash</span><span><i class="nw-sw inv"></i>Invested</span><span><i class="nw-sw tot"></i>Together</span></div>`;
+        const path = rows.map((r, n) => (n ? 'L' : 'M') + x(r.i).toFixed(1) + ',' + y(r.tot).toFixed(1)).join('');
+        const dots = rows.map(r => `<circle class="nw-dot tot${r.i === mIdx ? ' sel' : ''}" cx="${x(r.i).toFixed(1)}" cy="${y(r.tot).toFixed(1)}" r="${r.i === mIdx ? 5 : 3}"><title>${esc(SHORT_MONTHS[r.i] + ' ' + yr + ': ' + fmt(r.tot))}</title></circle>`).join('');
+        trend = `<div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth by month in ${yr}">${grid}${xl}<path class="nw-line tot" d="${path}"/>${dots}</svg></div>`;
     }
 
     box.innerHTML = `
         <div class="card mv-hero"><span class="mv-hero-ic ${heroCls}" aria-hidden="true">${heroIc}</span><div class="mv-hero-text">${heroTxt}</div></div>
         <div class="mv-kpis nw-kpis">
-            ${card('Cash', '💵', cash, 'The money in your accounts right now: your opening balance plus every income line marked Paid, minus every expense marked Paid. It is the same as Total Balance on the Dashboard.', 'Your balance from paid lines.', delta(cd, cashPrev, hasPrev))}
-            ${card('Savings goals', '🎯', goalsSaved, 'The total you have set aside across your Savings Goals. Goals are tracked separately from your transactions, so tick the box below if that money is already part of your cash balance.', included ? 'Already inside your cash, so not added again.' : 'Set aside in your goals.', '<div class="mv-kpi-prev">Goals do not keep a history.</div>')}
-            ${card('Invested', '📈', inv, 'Paid investment contributions added together. This is a cost-basis estimate, not the current market value, and it does not subtract withdrawals or sales.', 'Paid contributions at recorded cost.', delta(id, invPrev, true))}
-            ${card('Net worth', '🏦', total, 'Cash plus savings goals plus invested. The comparison with last month uses cash and invested only, because goals do not keep a history.', 'Everything together.', delta(td, totalPrev, hasPrev), total < 0 ? 'text-danger' : '')}
+            ${card('Net worth', '🏦', total, 'Everything you own in your accounts, added together: the balance of every account, plus savings goals if they are not already inside those balances.', 'All accounts together.', delta(td, totalPrev, hasPrev))}
+            ${card('Everyday accounts', '💵', ev.bal, 'The money in your everyday accounts: opening balance plus every income line marked Paid, minus every expense marked Paid. Same as Total Balance on that account\'s Dashboard.', ev.n + (ev.n === 1 ? ' account' : ' accounts'), delta(ev.cNow - ev.cPrev, ev.cPrev, ev.has))}
+            ${card('Savings accounts', '🐖', sv.bal, 'The money in your Savings & Investing accounts. Money you moved there from an everyday account is counted here, and only here.', sv.n + (sv.n === 1 ? ' account' : ' accounts'), delta(sv.cNow - sv.cPrev, sv.cPrev, sv.has))}
+            ${card('Savings goals', '🎯', goalsSaved, 'The total you have set aside across your Savings Goals. Goals are tracked separately from your transactions, so tick the first box below if that money is already part of an account balance.', goalsIncluded ? 'Already inside your balances.' : 'Added on top of your balances.', '<div class="mv-kpi-prev">Goals do not keep a history.</div>')}
         </div>
-        <label class="nw-check"><input type="checkbox" ${included ? 'checked' : ''} onchange="setNwGoalsIncluded(this.checked)"> My savings goals are already inside my cash balance (do not add them again)</label>
+        ${tbl}
+        <label class="nw-check"><input type="checkbox" ${goalsIncluded ? 'checked' : ''} onchange="setNwGoalsIncluded(this.checked)"> My savings goals are already inside my account balances (do not add them again)</label>
+        ${unlNow > 0 ? `<label class="nw-check"><input type="checkbox" ${unlOn ? 'checked' : ''} onchange="setNwUnlinkedIncluded(this.checked)"> Also add ${fmt(unlNow)} that I recorded as “Investment” but did not link to an account (leave unticked if it went into one of the accounts above)</label>` : ''}
         ${comp}
         <div class="card" style="margin-bottom:16px">
-            <div class="card-header"><h2>Cash and invested · ${yr}</h2><span style="font-size:0.76rem;color:var(--text-muted)">Month by month</span></div>
+            <div class="card-header"><h2>Net worth by month · ${yr}</h2><span style="font-size:0.76rem;color:var(--text-muted)">End of each month</span></div>
             ${trend}
         </div>
-        <div class="mv-note">${activeAcctType() === 'savings' ? 'In a Savings & Investing account the money you put in is already part of the cash here, so it is not counted twice. ' : ''}Cash is the balance from paid lines at the end of each month. Invested is the running total you have put in. Neither includes what your investments are worth today, and savings goals are not in the monthly chart because they do not keep a history.</div>`;
+        <div class="mv-note">How this is worked out: each account's balance is the money in it from lines marked Paid (opening balance plus paid income, minus paid expenses). Net worth is those balances added together. Money moved between your own accounts is counted once, in the account that now holds it. Pending bills and income are not included until they are paid. Your investments are shown at what you put in, not their market value. A jump in the chart usually means you started tracking a new account that month.</div>`;
 }
 
 // Investments section for the printed monthly report (empty when there is nothing to show)

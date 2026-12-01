@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-11-27-financial-audit-2';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-01-net-worth-all-accounts';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 

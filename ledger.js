@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-11-27-financial-audit-2';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-01-net-worth-all-accounts';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -33,6 +33,8 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-11-27
         const isTr = type === 'transfer';
         document.getElementById('tm-cat-wrap').style.display = isTr ? 'none' : '';
         document.getElementById('tm-dest-wrap').style.display = isTr ? '' : 'none';
+        const kindWrap = document.getElementById('tm-kind-wrap');
+        if (kindWrap) kindWrap.style.display = type === 'expense' ? '' : 'none';
         if (isTr) {
             const targets = transferTargets();
             document.getElementById('tm-dest').innerHTML = targets.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
@@ -67,6 +69,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-11-27
         document.getElementById('tm-type').value = 'expense';
         document.getElementById('tm-paid').checked = false;
         document.getElementById('tm-repeat').value = 'once';
+        document.getElementById('tm-kind').value = 'Variable';
         const dateEl = document.getElementById('tm-date');
         dateEl.min = allYears[0] + '-01-01';
         dateEl.max = allYears[allYears.length - 1] + '-12-31';
@@ -110,7 +113,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-11-27
         const tx = {
             date: toAUFormat(iso), desc,
             cost: isTransfer ? 'Transfer Out' : (isExpense ? cat : ''), creditCat: isExpense ? '' : cat,
-            type: isExpense ? 'Variable' : '',
+            type: isExpense ? ((!isTransfer && (document.getElementById('tm-kind') || {}).value === 'Fixed') ? 'Fixed' : 'Variable') : '',
             credit: isExpense ? 0 : amount, debit: isExpense ? amount : 0,
             method: (isExpense && !isTransfer) ? 'Debit' : 'Transfer', paid: document.getElementById('tm-paid').checked ? 'Yes' : 'NO'
         };
@@ -390,6 +393,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-11-27
         document.getElementById('tm-cat').value = '';
         document.getElementById('tm-paid').checked = false;
         document.getElementById('tm-repeat').value = 'once';
+        document.getElementById('tm-kind').value = 'Variable';
         txmCatTouched = false;
         updateTxnModalSummary();
         setTimeout(() => document.getElementById('tm-desc').focus(), 30);
