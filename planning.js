@@ -181,10 +181,13 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
             if (!ds || !Array.isArray(ds.data)) continue;
             const hit = ds.data.some(t => {
                 if (isRolloverTx(t) || t.xferFrom) return false;
-                // a transfer schedule only matches a transfer line to the same account; an ordinary schedule never matches a transfer line
-                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.method || '') === 'Transfer' || t.cost === 'Transfer Out';
-                if ((sc.kind === 'transfer') !== tIsTr) return false;
-                if (sc.kind === 'transfer' && t.xfer && t.xfer.to && sc.toAccount && t.xfer.to !== sc.toAccount) return false;
+                // A transfer schedule can only be satisfied by an explicitly linked transfer
+                // to its exact destination. Legacy/unlinked transfer-looking rows are ambiguous
+                // and must never suppress a scheduled transfer.
+                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.method || '').trim().toLowerCase() === 'transfer' || String(t.cost || '').trim().toLowerCase() === 'transfer out';
+                if (sc.kind === 'transfer') {
+                    if (!sc.toAccount || !t.xfer || t.xfer.to !== sc.toAccount) return false;
+                } else if (tIsTr || t.xfer || t.xferFrom) return false;
                 const td = String(t.desc || '').toLowerCase().trim();
                 if (!names.includes(td)) return false;
                 if (Math.abs((parseFloat(out ? t.debit : t.credit) || 0) - Math.abs(Number(sc.amount) || 0)) > 0.005) return false;

@@ -88,6 +88,15 @@ run("datasets.november2026.data=[]; accounts=[{id:'main',name:'Main',type:'every
 assert.equal(run("autoPostSchedulesDue()"),1);
 assert.equal(run("datasets.november2026.data.filter(t=>t.xfer && t.xfer.to==='savings').length"),1);
 assert.equal(run("accounts.find(a=>a.id==='savings').data.datasets.november2026.data.filter(t=>t.xferFrom).length"),1);
+// A transfer schedule must only be deduplicated by a linked transfer to its exact destination.
+run("datasets.november2026.data=[{date:'27/11/2026',desc:'Move savings',cost:'Transfer Out',debit:100,credit:0,method:'Transfer',paid:'NO'}]; schedules=[{id:'to-savings',name:'Move savings',amount:100,kind:'transfer',cycle:'once',nextDate:'2026-11-27',toAccount:'savings',active:true}]");
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"),false); // legacy/unlinked row is not enough
+run("datasets.november2026.data[0].xfer={id:'legacy-link',to:'other'}");
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"),false); // wrong destination
+run("datasets.november2026.data[0].xfer.to='savings'");
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"),true); // exact destination
+run("datasets.november2026.data[0]={date:'27/11/2026',desc:'Move savings',cost:'Transfer Out',debit:100,credit:0,method:'Debit',paid:'NO'}");
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"),false); // ordinary expense cannot satisfy transfer
 // Deleting or moving a cleared transaction must immediately refresh later month openings; Undo restores them.
 run("accounts=[{id:'main',name:'Main',type:'everyday',data:getAcctState()}]; activeAccountId='main'; activeMonthKey='november2026'; selectedYear='2026'; renderApp=()=>{}; window._toastOpts=null; showToast=(m,e,o)=>{window._toastOpts=o}; datasets.november2026.data=[{date:'01/11/2026',desc:'Previous Period Balance',credit:1000,debit:0,method:'Previous Balance',paid:'YES',manual:true},{date:'10/11/2026',desc:'Paid expense',credit:0,debit:100,paid:'YES'}]; datasets.december2026.data=[{date:'01/12/2026',desc:'Previous Period Balance',credit:900,debit:0,method:'Previous Balance',paid:'YES'}]; deleteTx(1)");
 assert.equal(run("getMonthFinancials('december2026').opening"),1000);

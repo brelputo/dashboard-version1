@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-11-27-financial-audit-2`
+Build: `2026-12-02-transfer-match`
 
 ## Fixes included
 
