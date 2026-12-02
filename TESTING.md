@@ -13,6 +13,7 @@ Build: `2026-12-02-transfer-match`
 - Scheduled transactions are sorted in their own month.
 - Rollover balances refresh when the vault opens, when the selected month changes, and after adding, deleting, moving, resetting or undoing transactions that can affect a cleared balance.
 - Automatic schedule posting is on by default; it can be switched off on the Schedules page.
+- Dashboard spending comparison is against the immediately previous month; current-month comparisons use matching elapsed dates, with shorter prior months capped at their final day.
 
 ## Run the regression tests
 
@@ -29,11 +30,12 @@ node --check planning.js
 node --check views.js
 node --check startup.js
 node test_finance.js
+node test_comparison.js
 ```
 
 ## Scope and limitations
 
-The regression suite covers financial calculations, paid/pending handling, rollover propagation, opening-balance classification, strict date parsing, schedule recurrence and deduplication, schedule direction matching, linked transfer mirrors, and rollover refresh after delete/move/reset/undo.
+The regression suite covers financial calculations, paid/pending handling, rollover propagation, opening-balance classification, strict date parsing, schedule recurrence and deduplication, schedule direction matching, linked transfer mirrors, rollover refresh after delete/move/reset/undo, and previous-month spending comparisons (including partial months, month-end clamping, missing history, and exclusion of internal transfers).
 
 The supplied JSON backup was also loaded into the dashboard logic and audited in memory. No cloud account was connected, no Supabase data was changed, and the backup file is not included in this ZIP.
 
