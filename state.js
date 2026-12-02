@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-01-net-worth-all-accounts';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-01-health-check';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -149,7 +149,8 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-01-
         accounts:      { pane: 'accounts-view',      month: false, year: false },
         review:        { pane: 'review-view',        month: false },
         multiyear:     { pane: 'multi-year-view',    month: false, year: false },
-        forecast:      { pane: 'forecast-view',      month: false, year: false }
+        forecast:      { pane: 'forecast-view',      month: false, year: false },
+        health:        { pane: 'health-view',        month: false, year: false }
     };
 
     let editingBudgetCat = null;
@@ -183,6 +184,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-01-
     let saveTimer = null;
     let saving = false;
     let lastSyncedCipher = null;
+    let lastSaveOkMs = 0;   // when the last cloud save worked (shown on the Health check)
 
     let mvMode = 'same';
     const mvSum = (arr, upTo) => { let t = 0; for (let d = 1; d <= Math.min(upTo, arr.length - 1); d++) t += arr[d]; return t; };

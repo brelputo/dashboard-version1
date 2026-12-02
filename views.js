@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-01-net-worth-all-accounts';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-01-health-check';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -536,6 +536,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-01-
             case 'schedules': renderSchedules(); return;
             case 'investments': renderInvestments(); return;
             case 'networth': renderNetWorth(); return;
+            case 'health': renderHealthCheck(); return;
             case 'review': renderYearReview(); return;
             case 'accounts': renderAccountsView(); return;
             case 'interest': renderInterest(); return;

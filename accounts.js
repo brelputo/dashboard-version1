@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-01-net-worth-all-accounts';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-01-health-check';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -497,20 +497,23 @@ function renderSideAccounts() {
     captureActiveAccount();
     const now = new Date(), yr = String(now.getFullYear()), key = monthKeyOfDate(now);
     const rows = accounts.map(a => {
-        const bal = withAccount(a.id, () => { ensureYearDatasetsExist(yr); syncRolloverBalances(yr); return cashBalanceFor(key) || 0; }) || 0;
-        return { a, bal };
+        const r = withAccount(a.id, () => { ensureYearDatasetsExist(yr); syncRolloverBalances(yr); const im = interestMonth(key); return { bal: cashBalanceFor(key) || 0, int: im ? im.interest : 0 }; }) || { bal: 0, int: 0 };
+        return { a, bal: r.bal, int: r.int };
     });
+    const monthLabel = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleString('en-AU', { month: 'long' });
+    const totalInt = rows.reduce((s, r) => s + r.int, 0);
     const cls = v => v < 0 ? ' neg' : '';
     const group = (title, list) => {
         if (!list.length) return '';
         const sub = list.reduce((s, r) => s + r.bal, 0);
         return '<div class="sa-group"><div class="sa-head"><span>' + title + '</span><b class="' + cls(sub).trim() + '">' + fmt(sub) + '</b></div>' +
-            list.map(r => '<button type="button" class="sa-row' + (r.a.id === activeAccountId && currentView !== 'accounts' ? ' is-active' : '') + '" onclick="switchAccount(\'' + r.a.id + '\')" title="Open ' + esc(r.a.name) + '"><span>' + esc(r.a.name) + '</span><b class="' + cls(r.bal).trim() + '">' + fmt(r.bal) + '</b></button>').join('') + '</div>';
+            list.map(r => '<button type="button" class="sa-row' + (r.a.id === activeAccountId && currentView !== 'accounts' ? ' is-active' : '') + '" onclick="switchAccount(\'' + r.a.id + '\')" title="Open ' + esc(r.a.name) + '"><span><span class="sa-nm">' + esc(r.a.name) + '</span>' + ((r.a.type === 'savings' || r.int > 0) ? '<small class="sa-int" title="Interest received in ' + monthLabel + '">Interest ' + fmt(r.int) + '</small>' : '') + '</span><b class="' + cls(r.bal).trim() + '">' + fmt(r.bal) + '</b></button>').join('') + '</div>';
     };
     const total = rows.reduce((s, r) => s + r.bal, 0);
     box.innerHTML =
         '<button type="button" class="sa-total' + (currentView === 'accounts' ? ' is-active' : '') + '" onclick="showView(\'accounts\')" title="Open the All Accounts page"><span>All accounts</span><b class="' + cls(total).trim() + '">' + fmt(total) + '</b></button>' +
         group('Everyday', rows.filter(r => r.a.type !== 'savings')) +
         group('Savings &amp; Investing', rows.filter(r => r.a.type === 'savings')) +
+ (totalInt > 0 || rows.some(r => r.a.type === 'savings') ? '<div class="sa-intotal" title="All interest received in ' + monthLabel + ', across every account"><span>Interest in ' + monthLabel + '</span><b>' + fmt(totalInt) + '</b></div>' : '') +
         '<button type="button" class="sa-add" onclick="closeSidebar(); addAccount(); updateAccountUi();">+ Add account</button>';
 }

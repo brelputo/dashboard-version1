@@ -2043,3 +2043,32 @@ header .header-title { min-width: 0; padding: 0 12px; }
 .nw-na { color: var(--text-muted); font-size: 0.84rem; }
 .nw-total-row td { border-top: 2px solid var(--border); padding-top: 12px; }
 #networth-view .col-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Sidebar: interest received this month */
+.sa-row .sa-nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-int { display: block; font-size: 0.72rem; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.sa-intotal { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 9px 10px; border-top: 1px solid var(--border); font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+.sa-intotal b { font-variant-numeric: tabular-nums; color: var(--success, #10b981); white-space: nowrap; }
+
+/* Health check */
+.hc-hero { display: flex; align-items: center; gap: 14px; padding: 18px 20px; margin-bottom: 16px; }
+.hc-hero-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 1.2rem; font-weight: 700; flex: none; }
+.hc-hero-title { font-size: 1.1rem; font-weight: 700; }
+.hc-hero-sub { font-size: 0.88rem; color: var(--text-muted); margin-top: 2px; }
+.hc-ok .hc-hero-ic, .hc-ok .hc-ic { background: rgba(16, 185, 129, 0.18); color: #10b981; }
+.hc-look .hc-hero-ic, .hc-look .hc-ic { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
+.hc-bad .hc-hero-ic, .hc-bad .hc-ic { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
+.hc-card { padding: 12px 16px; margin-bottom: 10px; }
+.hc-bad.hc-card { border-left: 3px solid #ef4444; }
+.hc-look.hc-card { border-left: 3px solid #f59e0b; }
+.hc-row { display: flex; align-items: center; gap: 12px; }
+.hc-ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; flex: none; }
+.hc-main { flex: 1; min-width: 0; }
+.hc-what { font-size: 0.8rem; color: var(--text-muted); margin-top: 1px; }
+.hc-tag { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.hc-items { margin: 10px 0 2px 38px; padding: 0; list-style: disc; font-size: 0.86rem; line-height: 1.5; }
+.hc-items li { margin-bottom: 4px; }
+.hc-go { margin-left: 6px; padding: 1px 9px; font-size: 0.74rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; }
+.hc-go:hover { background: rgba(255, 255, 255, 0.06); }
+.hc-note { margin: 6px 0 0 38px; font-size: 0.82rem; color: var(--text-muted); }
+.hc-more summary { margin: 6px 0 0 38px; font-size: 0.82rem; cursor: pointer; color: var(--text-muted); }

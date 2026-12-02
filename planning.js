@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-01-net-worth-all-accounts';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-01-health-check';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -1308,7 +1308,7 @@ function renderInterest() {
             const dest = s.kind === 'transfer' ? accounts.find(a => a.id === s.toAccount) : null;
             const acct = s.kind === 'transfer' ? `${esc(acctName)} → ${esc(dest ? dest.name : '(deleted account)')}` : esc(acctName);
             const sign = s.kind === 'in' ? 'text-success' : s.kind === 'transfer' ? 'sched-amt-xfer' : 'text-danger';
-            return `<tr class="${st.key === 'paused' ? 'sub-row-paused' : ''}">
+            return `<tr class="${st.key === 'paused' ? 'sub-row-paused' : ''}" data-sid="${esc(s.id)}">
                 <td style="font-weight:600;">${esc(s.name)}</td>
                 <td>${s.payee ? esc(s.payee) : '<span class="sched-none">None</span>'}</td>
                 <td>${acct}</td>
