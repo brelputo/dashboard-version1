@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-02-transfer-match`
+Build: `2026-12-03-proton-look`
 
 ## Fixes included
 
