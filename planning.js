@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-02-transfer-match';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -16,432 +16,41 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         return { net: income - spend, months, avg: (income - spend) / months };
     }
 
-    // =========================================================================
-    // SAVINGS GOALS: Modal creation/editing, monthly pace, fund moves & chart
-    // =========================================================================
-    let editingGoalId = null; // Holds goal id when editing an existing goal; null for new goal
-    let fundingGoalId = null; // Holds goal id when adding or withdrawing funds
-
-    // Format today's local calendar date as YYYY-MM-DD for <input type="date">
-    function todayIsoLocal() {
-        const d = new Date();
-        const pad = n => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
-
-    // Project a future date by adding `monthsToAdd` months to `fromDate`
-    function addMonthsIso(fromDate, monthsToAdd) {
-        const base = fromDate instanceof Date ? new Date(fromDate.getTime()) : new Date();
-        const wholeMonths = Math.max(0, Math.ceil(monthsToAdd));
-        const target = new Date(base.getFullYear(), base.getMonth() + wholeMonths, base.getDate());
-        const pad = n => String(n).padStart(2, '0');
-        return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
-    }
-
-    // Turn a fractional month count into a human-readable duration (e.g. "1 year 3 months")
-    function formatDurationMonths(monthsFloat) {
-        const totalMonths = Math.max(1, Math.ceil(monthsFloat));
-        const years = Math.floor(totalMonths / 12);
-        const remMonths = totalMonths % 12;
-        if (years > 0 && remMonths > 0) {
-            return `${years} ${years === 1 ? 'year' : 'years'} ${remMonths} ${remMonths === 1 ? 'month' : 'months'}`;
-        }
-        if (years > 0) {
-            return `${years} ${years === 1 ? 'year' : 'years'}`;
-        }
-        return `${totalMonths} ${totalMonths === 1 ? 'month' : 'months'}`;
-    }
-
-    // Calculate progress %, remaining balance, time to reach at monthly saving, and target-date pace
-    function computeGoalProjection(targetVal, savedVal, monthlyVal, deadlineStr) {
-        const target = Math.max(0, Number(targetVal) || 0);
-        const saved = Math.max(0, Number(savedVal) || 0);
-        const monthly = Math.max(0, Number(monthlyVal) || 0);
-        const remaining = Math.max(0, target - saved);
-        const pct = target > 0 ? Math.min(100, (saved / target) * 100) : 0;
-
-        let etaText = 'Set monthly saving';
-        let finishDateText = '--';
-        let exactMonths = null;
-
-        if (target <= 0) {
-            etaText = 'Set a target';
-        } else if (remaining <= 0) {
-            etaText = 'Reached 🎉';
-            finishDateText = 'Done';
-            exactMonths = 0;
-        } else if (monthly > 0) {
-            exactMonths = remaining / monthly;
-            etaText = `~${formatDurationMonths(exactMonths)}`;
-            finishDateText = toAUFormat(addMonthsIso(new Date(), exactMonths));
-        }
-
-        let targetPaceText = 'No target date';
-        let targetMonthsLeft = null;
-        if (deadlineStr) {
-            const dl = new Date(deadlineStr + 'T00:00:00');
-            if (!isNaN(dl.getTime())) {
-                targetMonthsLeft = (dl - new Date()) / (1000 * 60 * 60 * 24 * 30.44);
-                if (remaining <= 0) targetPaceText = 'Goal reached 🎉';
-                else if (targetMonthsLeft <= 0) targetPaceText = 'Past target date';
-                else targetPaceText = `${fmt(remaining / Math.max(1, Math.ceil(targetMonthsLeft)))}/mo needed`;
-            }
-        }
-
-        let comparisonText = '';
-        if (remaining > 0 && monthly > 0 && deadlineStr && targetMonthsLeft !== null) {
-            if (targetMonthsLeft <= 0) {
-                comparisonText = 'Target date has passed';
-            } else if (exactMonths <= Math.max(1, Math.ceil(targetMonthsLeft))) {
-                comparisonText = `On schedule for ${toAUFormat(deadlineStr)}`;
-            } else {
-                comparisonText = `Arrives after ${toAUFormat(deadlineStr)} target`;
-            }
-        }
-
-        return {
-            target, saved, monthly, remaining, pct,
-            etaText, finishDateText, exactMonths,
-            targetPaceText, targetMonthsLeft, comparisonText
-        };
-    }
-
-    // Ensure `g.history` exists and stays in sync with `g.saved` so the mini-chart never lags
-    function ensureGoalHistory(g, initialSaved) {
-        const curSaved = Math.max(0, Number.isFinite(Number(initialSaved)) ? Number(initialSaved) : (Number(g.saved) || 0));
-        if (!Array.isArray(g.history) || !g.history.length) {
-            g.history = [
-                { date: todayIsoLocal(), saved: 0, delta: 0, label: 'Start' },
-                { date: todayIsoLocal(), saved: curSaved, delta: curSaved, label: 'Initial' }
-            ];
-            return g.history;
-        }
-        g.history = g.history.map((pt, idx) => ({
-            date: pt && pt.date ? String(pt.date) : todayIsoLocal(),
-            saved: Math.max(0, Number(pt && pt.saved) || 0),
-            delta: Number.isFinite(Number(pt && pt.delta)) ? Number(pt.delta) : 0,
-            label: pt && pt.label ? String(pt.label) : (idx === 0 ? 'Start' : 'Update')
-        }));
-        const last = g.history[g.history.length - 1];
-        if (Math.abs(last.saved - curSaved) > 0.001) {
-            const diff = curSaved - last.saved;
-            if (last.date === todayIsoLocal()) {
-                last.saved = curSaved;
-                last.delta = (Number(last.delta) || 0) + diff;
-                last.label = `${diff >= 0 ? '+' : '-'}${fmt(Math.abs(diff))}`;
-            } else {
-                g.history.push({
-                    date: todayIsoLocal(),
-                    saved: curSaved,
-                    delta: diff,
-                    label: `${diff >= 0 ? '+' : '-'}${fmt(Math.abs(diff))}`
-                });
-            }
-        }
-        return g.history;
-    }
-
-    // Record a balance snapshot in `g.history` whenever funds are added/withdrawn or saved changes
-    function recordGoalSnapshot(g, newSaved, dateStr, delta, label) {
-        // g.saved has usually just been changed, so rebuild a missing history from the balance BEFORE this change;
-        // otherwise the earlier point is overwritten with the new balance and the chart shows the wrong history
-        const hist = (Array.isArray(g.history) && g.history.length) ? g.history : ensureGoalHistory(g, Math.max(0, (Number(newSaved) || 0) - (Number(delta) || 0)));
-        const dt = dateStr || todayIsoLocal();
-        const val = Math.max(0, Number(newSaved) || 0);
-        const dVal = Number.isFinite(Number(delta)) ? Number(delta) : 0;
-        const last = hist[hist.length - 1];
-        if (last && last.date === dt && Math.abs(dVal) < 0.001) {
-            last.saved = val;
-            if (label) last.label = label;
-        } else {
-            hist.push({ date: dt, saved: val, delta: dVal, label: label || '' });
-        }
-        if (hist.length > 30) g.history = hist.slice(hist.length - 30);
-    }
-
-    // Refresh live numbers inside the New/Edit Goal modal as inputs change
-    function updateGoalModalPreview() {
-        const target = Math.max(0, parseFloat(document.getElementById('gm-target')?.value) || 0);
-        const saved = Math.max(0, parseFloat(document.getElementById('gm-saved')?.value) || 0);
-        const monthly = Math.max(0, parseFloat(document.getElementById('gm-monthly')?.value) || 0);
-        const deadline = document.getElementById('gm-deadline')?.value || '';
-        const proj = computeGoalProjection(target, saved, monthly, deadline);
-
-        const pctEl = document.getElementById('gm-prev-pct');
-        const remEl = document.getElementById('gm-prev-rem');
-        const etaEl = document.getElementById('gm-prev-eta');
-        const finishEl = document.getElementById('gm-prev-finish');
-        const paceEl = document.getElementById('gm-prev-pace');
-
-        if (pctEl) pctEl.textContent = `${proj.pct.toFixed(0)}%`;
-        if (remEl) remEl.textContent = fmt(proj.remaining);
-        if (etaEl) etaEl.textContent = proj.etaText;
-        if (finishEl) finishEl.textContent = proj.finishDateText;
-        if (paceEl) paceEl.textContent = proj.targetPaceText;
-    }
-
-    // Open New Goal modal (goalId = null) or Edit Goal modal (goalId provided)
-    function openGoalModal(goalId = null) {
-        const modal = document.getElementById('goal-modal');
-        if (!modal) return;
-        const g = goalId ? savingsGoals.find(x => x.id === goalId) : null;
-        editingGoalId = g ? g.id : null;
-
-        document.getElementById('goal-modal-title').textContent = g ? 'Edit Goal' : 'New Goal';
-        document.getElementById('gm-save-btn').textContent = g ? 'Update Goal' : 'Save Goal';
-        document.getElementById('gm-name').value = g ? (g.name || '') : '';
-        document.getElementById('gm-target').value = g && Number(g.target) > 0 ? g.target : '';
-        document.getElementById('gm-saved').value = g ? (Number(g.saved) || 0) : '';
-        document.getElementById('gm-monthly').value = g && Number(g.monthlyContribution) > 0 ? g.monthlyContribution : '';
-        document.getElementById('gm-deadline').value = g ? (g.deadline || '') : '';
-
-        updateGoalModalPreview();
-        modal.style.display = 'flex';
-        setTimeout(() => document.getElementById('gm-name')?.focus(), 30);
-    }
-
-    function closeGoalModal() {
-        const modal = document.getElementById('goal-modal');
-        if (modal) modal.style.display = 'none';
-        editingGoalId = null;
-    }
-
-    // Save either a newly created goal or edits to an existing goal
-    function saveGoalFromModal() {
-        const name = document.getElementById('gm-name').value.trim();
-        const target = parseFloat(document.getElementById('gm-target').value) || 0;
-        const saved = Math.max(0, parseFloat(document.getElementById('gm-saved').value) || 0);
-        const monthlyContribution = Math.max(0, parseFloat(document.getElementById('gm-monthly').value) || 0);
-        const deadline = document.getElementById('gm-deadline').value || '';
-
-        if (!name || target <= 0) {
-            showToast('Enter a goal name and a target above $0', true);
-            return;
-        }
-
-        if (editingGoalId) {
-            const g = savingsGoals.find(x => x.id === editingGoalId);
-            if (!g) return;
-            const prevSaved = Number(g.saved) || 0;
-            const diff = saved - prevSaved;
-            g.name = name;
-            g.target = target;
-            g.saved = saved;
-            g.monthlyContribution = monthlyContribution;
-            g.deadline = deadline;
-            if (Math.abs(diff) > 0.001) {
-                recordGoalSnapshot(g, saved, todayIsoLocal(), diff, `${diff >= 0 ? '+' : '-'}${fmt(Math.abs(diff))}`);
-            } else {
-                ensureGoalHistory(g, saved);
-            }
-            renderGoals();
-            saveToSupabase();
-            closeGoalModal();
-            showToast(`Goal "${name}" updated`);
-        } else {
-            const newGoal = {
-                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-                name,
-                target,
-                saved,
-                monthlyContribution,
-                deadline,
-                history: [
-                    { date: todayIsoLocal(), saved: 0, delta: 0, label: 'Start' },
-                    { date: todayIsoLocal(), saved, delta: saved, label: 'Created' }
-                ]
-            };
-            savingsGoals.push(newGoal);
-            renderGoals();
-            saveToSupabase();
-            closeGoalModal();
-            showToast(`Goal "${name}" added`);
-        }
-    }
-
-    // Update live balance preview in the Add/Withdraw Funds modal
-    function updateGoalFundPreview() {
-        const g = fundingGoalId ? savingsGoals.find(x => x.id === fundingGoalId) : null;
-        const curr = g ? (Number(g.saved) || 0) : 0;
-        const target = g ? (Number(g.target) || 0) : 0;
-        const mode = document.getElementById('gfm-mode')?.value || 'add';
-        const amt = Math.max(0, parseFloat(document.getElementById('gfm-amount')?.value) || 0);
-        const after = mode === 'withdraw' ? Math.max(0, curr - amt) : Math.max(0, curr + amt);
-        const pct = target > 0 ? Math.min(100, (after / target) * 100) : 0;
-
-        const currEl = document.getElementById('gfm-prev-curr');
-        const afterEl = document.getElementById('gfm-prev-after');
-        const pctEl = document.getElementById('gfm-prev-pct');
-        const noteEl = document.getElementById('gfm-prev-note');
-        const btnEl = document.getElementById('gfm-save-btn');
-
-        if (currEl) currEl.textContent = fmt(curr);
-        if (afterEl) {
-            afterEl.textContent = fmt(after);
-            afterEl.className = mode === 'withdraw' ? 'text-danger' : 'text-success';
-        }
-        if (pctEl) pctEl.textContent = `${pct.toFixed(0)}% of target`;
-        if (btnEl) btnEl.textContent = mode === 'withdraw' ? 'Withdraw Funds' : 'Add Funds';
-        if (noteEl) {
-            noteEl.textContent = mode === 'withdraw'
-                ? 'Subtracts from your saved balance (never below $0.00) and updates the progress chart.'
-                : 'Adds to your saved balance and updates the progress chart.';
-        }
-    }
-
-    // Open the Add/Withdraw Funds modal for a specific goal
-    function openGoalFundModal(goalId, defaultMode = 'add') {
-        const modal = document.getElementById('goal-fund-modal');
-        const g = savingsGoals.find(x => x.id === goalId);
-        if (!modal || !g) return;
-        fundingGoalId = g.id;
-
-        document.getElementById('goal-fund-modal-title').textContent = `Manage Funds — ${g.name}`;
-        document.getElementById('gfm-goal-sub').textContent = `Target: ${fmt(Number(g.target) || 0)} · Currently saved: ${fmt(Number(g.saved) || 0)}`;
-        document.getElementById('gfm-mode').value = defaultMode === 'withdraw' ? 'withdraw' : 'add';
-        document.getElementById('gfm-amount').value = '';
-        document.getElementById('gfm-date').value = todayIsoLocal();
-
-        updateGoalFundPreview();
-        modal.style.display = 'flex';
-        setTimeout(() => document.getElementById('gfm-amount')?.focus(), 30);
-    }
-
-    function closeGoalFundModal() {
-        const modal = document.getElementById('goal-fund-modal');
-        if (modal) modal.style.display = 'none';
-        fundingGoalId = null;
-    }
-
-    // Apply fund addition/withdrawal, log a chart point, and persist to cloud
-    function saveGoalFundFromModal() {
-        if (!fundingGoalId) return;
-        const g = savingsGoals.find(x => x.id === fundingGoalId);
-        if (!g) return;
-        const mode = document.getElementById('gfm-mode')?.value || 'add';
-        const amt = parseFloat(document.getElementById('gfm-amount')?.value) || 0;
-        const dt = document.getElementById('gfm-date')?.value || todayIsoLocal();
-
-        if (!isFinite(amt) || amt <= 0) {
-            showToast('Enter an amount above $0', true);
-            return;
-        }
-
-        const prevSaved = Number(g.saved) || 0;
-        const nextSaved = mode === 'withdraw' ? Math.max(0, prevSaved - amt) : Math.max(0, prevSaved + amt);
-        const actualDelta = nextSaved - prevSaved;
-        const label = actualDelta >= 0 ? `+${fmt(actualDelta)}` : `-${fmt(Math.abs(actualDelta))}`;
-
-        g.saved = nextSaved;
-        recordGoalSnapshot(g, nextSaved, dt, actualDelta, label);
+    function addGoal() {
+        const name = document.getElementById('goal-name').value.trim();
+        const target = parseFloat(document.getElementById('goal-target').value) || 0;
+        const saved = parseFloat(document.getElementById('goal-saved').value) || 0;
+        const deadline = document.getElementById('goal-deadline').value;
+        if (!name || target <= 0) { showToast('Enter a goal name and a target above $0', true); return; }
+        savingsGoals.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, target, saved: Math.max(0, saved), deadline });
+        ['goal-name', 'goal-target', 'goal-saved', 'goal-deadline'].forEach(id => { document.getElementById(id).value = ''; });
         renderGoals();
         saveToSupabase();
-        closeGoalFundModal();
-        showToast(`${mode === 'withdraw' ? 'Withdrew' : 'Added'} ${fmt(Math.abs(actualDelta))} ${mode === 'withdraw' ? 'from' : 'to'} "${g.name}"` + (mode === 'withdraw' && Math.abs(actualDelta) < amt - 0.005 ? ' (only that much was saved)' : ''));
+        showToast(`Goal "${name}" added`);
     }
 
     function contributeToGoal(id) {
-        openGoalFundModal(id, 'add');
+        const g = savingsGoals.find(x => x.id === id);
+        if (!g) return;
+        const input = prompt(`Add funds to "${g.name}" (use a negative number to withdraw):`, '');
+        if (input === null) return;
+        const v = parseFloat(input);
+        if (!isFinite(v) || v === 0) { showToast('Enter a valid amount', true); return; }
+        g.saved = Math.max(0, (Number(g.saved) || 0) + v);
+        renderGoals();
+        saveToSupabase();
     }
 
-    // Render the monthly saving time-to-goal block inside a goal card
-    function buildGoalProjectionBoxHtml(g, proj) {
-        const monthlyLabel = proj.monthly > 0 ? `${fmt(proj.monthly)}/mo` : 'No monthly saving set';
-        let detailText = 'Edit goal to set a monthly saving amount';
-        if (proj.remaining <= 0) {
-            detailText = 'Target reached';
-        } else if (proj.monthly > 0) {
-            detailText = `Est. finish ${proj.finishDateText}${proj.comparisonText ? ' · ' + proj.comparisonText : ''}`;
-        }
-        return `
-            <div class="goal-pace-box">
-                <div class="goal-pace-top">
-                    <span>At ${esc(monthlyLabel)}</span>
-                    <strong>${esc(proj.etaText)}</strong>
-                </div>
-                <div class="goal-pace-sub">${esc(detailText)}</div>
-            </div>
-        `;
-    }
-
-    // Render an inline SVG savings progress chart using `g.history` with scaled Y-axis ticks
-    function buildGoalMiniChartHtml(g) {
-        const target = Math.max(0, Number(g.target) || 0);
-        const saved = Math.max(0, Number(g.saved) || 0);
-        const hist = ensureGoalHistory(g, saved);
-
-        const pts = hist.map((p, i) => ({
-            date: p.date || todayIsoLocal(),
-            val: Math.max(0, Number(p.saved) || 0),
-            label: p.label || '',
-            idx: i
-        }));
-        if (pts.length === 1) {
-            pts.unshift({ date: pts[0].date, val: 0, label: 'Start', idx: -1 });
-        }
-
-        const maxObserved = Math.max(saved, ...pts.map(p => p.val), 0);
-        const minObserved = Math.min(0, saved, ...pts.map(p => p.val));
-        let topScale = maxObserved > 0 ? maxObserved * 1.15 : (target > 0 ? target : 100);
-        if (target > 0 && target <= maxObserved * 1.35) {
-            topScale = Math.max(topScale, target * 1.05);
-        }
-        const span = Math.max(1, topScale - minObserved);
-
-        const W = 320, H = 74, padX = 6, padY = 8;
-        const innerW = W - padX * 2;
-        const innerH = H - padY * 2;
-
-        const yForVal = v => {
-            const ratio = Math.max(0, Math.min(1, (v - minObserved) / span));
-            return Number((padY + innerH - ratio * innerH).toFixed(1));
-        };
-
-        const coords = pts.map((p, i) => {
-            const x = pts.length <= 1 ? padX + innerW / 2 : padX + (i / (pts.length - 1)) * innerW;
-            return { x: Number(x.toFixed(1)), y: yForVal(p.val), val: p.val, date: p.date, label: p.label };
-        });
-
-        const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ');
-        const baseY = padY + innerH;
-        const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${baseY} L ${coords[0].x} ${baseY} Z`;
-        const targetY = target > 0 && target <= topScale ? yForVal(target) : null;
-
-        const moveCount = Math.max(0, hist.length - 1);
-        const lastPt = coords[coords.length - 1];
-        const firstDate = pts[0]?.date ? toAUFormat(pts[0].date) : '';
-        const lastDate = pts[pts.length - 1]?.date ? toAUFormat(pts[pts.length - 1].date) : '';
-
-        return `
-            <div class="goal-chart-box">
-                <div class="goal-chart-head">
-                    <span>Savings Progress</span>
-                    <span>${moveCount} ${moveCount === 1 ? 'entry' : 'entries'}</span>
-                </div>
-                <div class="goal-chart-scale">
-                    <div class="goal-chart-y">
-                        <span>${fmt(topScale)}</span>
-                        <span>${fmt(minObserved + span / 2)}</span>
-                        <span>${fmt(minObserved)}</span>
-                    </div>
-                    <svg class="goal-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Savings progress chart for ${esc(g.name)}">
-                        <line x1="${padX}" y1="${padY + innerH * 0.5}" x2="${W - padX}" y2="${padY + innerH * 0.5}" stroke="currentColor" stroke-opacity="0.12" stroke-width="1" />
-                        ${targetY !== null ? `<line x1="${padX}" y1="${targetY}" x2="${W - padX}" y2="${targetY}" stroke="var(--success)" stroke-opacity="0.65" stroke-dasharray="4 3" stroke-width="1.2" />` : ''}
-                        <path d="${areaPath}" fill="var(--accent)" fill-opacity="0.18"></path>
-                        <path d="${linePath}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
-                        ${coords.map((c, idx) => {
-                            const isLast = idx === coords.length - 1;
-                            return `<circle cx="${c.x}" cy="${c.y}" r="${isLast ? '4' : '3'}" fill="${isLast ? 'var(--success)' : 'var(--accent)'}" stroke="var(--surface)" stroke-width="1.2"><title>${esc(toAUFormat(c.date))}: ${fmt(c.val)}${c.label ? ' (' + esc(c.label) + ')' : ''}</title></circle>`;
-                        }).join('')}
-                    </svg>
-                </div>
-                <div class="goal-chart-axis">
-                    <span>${esc(firstDate)}</span>
-                    <span>Latest: ${fmt(lastPt ? lastPt.val : saved)}</span>
-                    <span>${esc(lastDate)}</span>
-                </div>
-            </div>
-        `;
+    function editGoalTarget(id) {
+        const g = savingsGoals.find(x => x.id === id);
+        if (!g) return;
+        const input = prompt(`New target amount for "${g.name}":`, g.target);
+        if (input === null) return;
+        const v = parseFloat(input);
+        if (!isFinite(v) || v <= 0) { showToast('Enter a valid target', true); return; }
+        g.target = v;
+        renderGoals();
+        saveToSupabase();
     }
 
     function deleteGoal(id) {
@@ -452,52 +61,50 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         saveToSupabase();
     }
 
-    // Render all savings goal cards, monthly pace projections, progress charts, and top stats
     function renderGoals() {
         const list = document.getElementById('goals-list');
         if (!list) return;
+        const now = new Date();
         const stats = getYearNetStats(selectedYear);
         let totalTarget = 0, totalSaved = 0, totalNeeded = 0;
         list.innerHTML = '';
         if (!savingsGoals.length) {
-            list.innerHTML = '<div class="empty-goals">No goals yet. Click <strong>+ Add Goal</strong> above to create an emergency fund, holiday, or deposit goal.</div>';
+            list.innerHTML = '<div class="empty-goals">No goals yet. Add one above, e.g. an emergency fund, a holiday or a car deposit.</div>';
         }
         savingsGoals.forEach(g => {
-            const proj = computeGoalProjection(g.target, g.saved, g.monthlyContribution, g.deadline);
-            totalTarget += proj.target;
-            totalSaved += Math.min(proj.saved, proj.target);
-
+            const target = Number(g.target) || 0;
+            const saved = Number(g.saved) || 0;
+            const remaining = Math.max(0, target - saved);
+            const pct = target > 0 ? Math.min(100, (saved / target) * 100) : 0;
+            totalTarget += target;
+            totalSaved += Math.min(saved, target);
             let chip = '<span class="chip">No target date</span>';
             let deadlineText = '';
             if (g.deadline) {
+                const dl = new Date(g.deadline + 'T00:00:00');
+                const monthsLeft = (dl - now) / (1000 * 60 * 60 * 24 * 30.44);
                 deadlineText = `Target date ${toAUFormat(g.deadline)}`;
-                if (proj.remaining <= 0) { chip = '<span class="chip chip-ok">Goal reached 🎉</span>'; }
-                else if (proj.targetMonthsLeft !== null && proj.targetMonthsLeft <= 0) { chip = '<span class="chip chip-bad">Past target date</span>'; }
-                else if (proj.targetMonthsLeft !== null) {
-                    const needed = proj.remaining / Math.max(1, Math.ceil(proj.targetMonthsLeft));
+                if (remaining <= 0) { chip = '<span class="chip chip-ok">Goal reached 🎉</span>'; }
+                else if (monthsLeft <= 0) { chip = '<span class="chip chip-bad">Past target date</span>'; }
+                else {
+                    const needed = remaining / Math.max(1, Math.ceil(monthsLeft));
                     totalNeeded += needed;
                     chip = `<span class="chip">Need ${fmt(needed)}/month</span>`;
                 }
-            } else if (proj.remaining <= 0) {
-                chip = '<span class="chip chip-ok">Goal reached 🎉</span>';
-            }
-
+            } else if (remaining <= 0) { chip = '<span class="chip chip-ok">Goal reached 🎉</span>'; }
             const card = document.createElement('div');
             card.className = 'goal-card';
             card.innerHTML = `
                 <div class="goal-top">
                     <span class="goal-name">${esc(g.name)}</span>
-                    <span class="goal-pct">${proj.pct.toFixed(0)}%</span>
+                    <span class="goal-pct">${pct.toFixed(0)}%</span>
                 </div>
-                <div class="progress-bar-bg"><div class="progress-bar-fill ${proj.remaining <= 0 ? 'success-fill' : ''}" style="width: ${proj.pct}%"></div></div>
-                <div class="goal-amounts"><span>${fmt(proj.saved)} saved</span><span>of ${fmt(proj.target)}</span></div>
-                ${buildGoalProjectionBoxHtml(g, proj)}
-                ${buildGoalMiniChartHtml(g)}
+                <div class="progress-bar-bg"><div class="progress-bar-fill ${remaining <= 0 ? 'success-fill' : ''}" style="width: ${pct}%"></div></div>
+                <div class="goal-amounts"><span>${fmt(saved)} saved</span><span>of ${fmt(target)}</span></div>
                 <div class="goal-meta">${chip}<span>${esc(deadlineText)}</span></div>
                 <div class="goal-actions">
-                    <button class="btn" style="padding: 5px 10px; font-size: 0.75rem;" onclick="openGoalFundModal('${g.id}', 'add')">+ Add funds</button>
-                    <button class="btn-secondary" style="padding: 5px 10px; font-size: 0.75rem;" onclick="openGoalFundModal('${g.id}', 'withdraw')" title="Withdraw funds">− Withdraw</button>
-                    <button class="btn-secondary" onclick="openGoalModal('${g.id}')" title="Edit goal">✏️ Edit</button>
+                    <button class="btn" style="padding: 5px 10px; font-size: 0.75rem;" onclick="contributeToGoal('${g.id}')">+ Add funds</button>
+                    <button class="btn-secondary" onclick="editGoalTarget('${g.id}')" title="Change target">✏️</button>
                     <button class="btn-danger" onclick="deleteGoal('${g.id}')" title="Delete goal">✕</button>
                 </div>
             `;
@@ -887,68 +494,27 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         showToast(s.active ? `"${s.name}" resumed` : `"${s.name}" paused`);
     }
 
-    let editingSubId = null;
-
-    function openSubEditModal(id) {
+    function editSubscriptionAmount(id) {
         const s = subscriptions.find(x => x.id === id);
         if (!s) return;
-        editingSubId = id;
-        const cycleSelect = document.getElementById('sem-cycle');
-        if (cycleSelect && typeof SUB_CYCLES === 'object') {
-            cycleSelect.innerHTML = Object.entries(SUB_CYCLES)
-                .map(([key, cfg]) => `<option value="${esc(key)}">${esc(cfg.label)}</option>`)
-                .join('');
-        }
-        document.getElementById('sem-name').value = s.name || '';
-        document.getElementById('sem-amount').value = Number(s.amount) || '';
-        document.getElementById('sem-cycle').value = SUB_CYCLES[s.cycle] ? s.cycle : 'monthly';
-        document.getElementById('sem-next').value = parseIso(s.nextDue) ? s.nextDue : '';
-        const modal = document.getElementById('sub-edit-modal');
-        if (modal) modal.style.display = 'flex';
-        const nameInput = document.getElementById('sem-name');
-        if (nameInput) {
-            nameInput.focus();
-            nameInput.select();
-        }
-    }
-
-    function closeSubEditModal() {
-        const modal = document.getElementById('sub-edit-modal');
-        if (modal) modal.style.display = 'none';
-        editingSubId = null;
-    }
-
-    function saveSubEditFromModal() {
-        const s = subscriptions.find(x => x.id === editingSubId);
-        if (!s) { closeSubEditModal(); return; }
-        const rawName = document.getElementById('sem-name').value.trim();
-        const amt = parseFloat(document.getElementById('sem-amount').value);
-        const cy = document.getElementById('sem-cycle').value;
-        const nextVal = document.getElementById('sem-next').value.trim();
-        if (!isFinite(amt) || amt <= 0) {
-            showToast('Enter an amount above $0', true);
-            return;
-        }
-        if (!SUB_CYCLES[cy]) {
-            showToast('Pick a billing cycle', true);
-            return;
-        }
-        if (!parseIso(nextVal)) {
-            showToast('Pick a valid next-due date', true);
-            return;
-        }
-        if (rawName) s.name = rawName;
-        s.amount = amt;
-        s.cycle = cy;
-        s.nextDue = nextVal;
-        closeSubEditModal();
+        let input = prompt(`Edit "${s.name}"\nNew name (blank keeps "${s.name}"):`, s.name);
+        if (input === null) return;
+        const nm = input.trim();
+        if (nm) s.name = nm;
+        input = prompt(`Edit "${s.name}"\nNew ${SUB_CYCLES[s.cycle].label.toLowerCase()} amount ($):`, s.amount);
+        if (input === null) { renderSubscriptions(); saveToSupabase(); return; }
+        const amt = parseFloat(input);
+        if (isFinite(amt) && amt > 0) s.amount = amt;
+        input = prompt(`Edit "${s.name}"\nNew cycle (weekly / fortnightly / monthly / quarterly / yearly):`, s.cycle);
+        if (input === null) { renderSubscriptions(); saveToSupabase(); return; }
+        const cy = input.trim().toLowerCase();
+        if (SUB_CYCLES[cy]) s.cycle = cy;
+        input = prompt(`Edit "${s.name}"\nNew next-due date (YYYY-MM-DD, a past date works too):`, s.nextDue);
+        if (input === null) { renderSubscriptions(); saveToSupabase(); return; }
+        if (parseIso(input.trim())) s.nextDue = input.trim();
         renderSubscriptions();
         saveToSupabase();
         showToast(`"${s.name}" updated`);
-    }
-
-    function editSubscriptionAmount(id) {
-        openSubEditModal(id);
     }
 
     function deleteSubscription(id) {
@@ -1506,7 +1072,7 @@ function renderNetWorth() {
     if (newOnes.length) heroTxt += ` <span class="nw-hero-note">${esc(newOnes.map(i => i.a.name).join(', '))} ${newOnes.length > 1 ? 'were' : 'was'} added this month, so there is nothing fair to compare the total with. Money moved into a new account is not a gain or a loss.</span>`;
 
     // account-by-account table
-    const palette = ['#6d4aff', '#1ea885', '#f59e0b', '#a78bfa', '#ec4899', '#14b8a6', '#ef4444', '#84cc16'];
+    const palette = ['#3987e5', '#10b981', '#f59e0b', '#a78bfa', '#ec4899', '#14b8a6', '#ef4444', '#84cc16'];
     const items = infos.map((i, n) => ({ name: i.a.name, kind: i.a.type === 'savings' ? 'Savings & Investing' : 'Everyday', v: i.bal, color: palette[n % palette.length],
         change: !i.started ? '<span class="nw-na">Not started yet</span>' : (!i.existedPrev ? '<span class="nw-na">New this month</span>' :
             `<span class="mv-amt ${mvTone(i.bal - i.before, true)}">${Math.abs(i.bal - i.before) < 0.005 ? 'No change' : (i.bal > i.before ? '+' : '−') + fmt(Math.abs(i.bal - i.before))}</span>`) }));

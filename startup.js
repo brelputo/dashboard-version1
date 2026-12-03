@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-02-transfer-match';
 /* STARTUP: things that run once when the page opens (theme, login clock, listeners). Loaded last.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -50,7 +50,7 @@ window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-0
         const tag = t && t.tagName ? t.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
         if (!masterKey) return;
-        if (['txn-modal', 'budget-modal', 'recurring-modal', 'goal-modal', 'goal-fund-modal', 'sub-edit-modal'].some(id => { const m = document.getElementById(id); return m && m.style.display === 'flex'; })) return;
+        if (['txn-modal', 'budget-modal', 'recurring-modal'].some(id => { const m = document.getElementById(id); return m && m.style.display === 'flex'; })) return;
         e.preventDefault();
         openTransactionModal();
     });

@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-02-transfer-match';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -17,12 +17,6 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
         showToast(on ? 'Glass effects on' : 'Glass effects off · lighter and faster');
     }
 
-    function setTheme(theme) {   // used by the Light / Dark switch on the sign-in screen
-        if (theme !== 'light' && theme !== 'dark') return;
-        document.documentElement.setAttribute('data-theme', theme);
-        try { localStorage.setItem('dashboard_theme', theme); } catch (_) { }
-        updateThemeToggleButton(theme);
-    }
     function toggleTheme() {
         const currentTheme = document.documentElement.getAttribute('data-theme');
         const newTheme = currentTheme === 'dark' ? 'light' : 'dark';

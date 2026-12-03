@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-03-proton-look">
+<html lang="en" data-build="2026-12-02-transfer-match">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -27,37 +27,46 @@
 
 
 
-<!-- SECURE LOGIN SCREEN (centred card: email first, then password + vault passphrase) -->
-<div id="login-overlay" class="pl-login">
-    <div class="pl-top">
-        <div class="pl-brand"><span class="pl-logo" aria-hidden="true">💲</span><span>Secure Vault</span></div>
-        <div class="pl-seg" role="group" aria-label="Colour mode">
-            <button type="button" class="pl-seg-btn" data-t="light" onclick="setTheme('light')" aria-label="Light mode" title="Light mode"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg><span>Light</span></button>
-            <button type="button" class="pl-seg-btn" data-t="dark" onclick="setTheme('dark')" aria-label="Dark mode" title="Dark mode"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span>Dark</span></button>
-        </div>
+<!-- SECURE LOGIN SCREEN (aurora + glass card + avatar ring + stagger + shimmer + greeting) -->
+<div id="login-overlay" class="plasma-lock">
+    <div class="pl-wallpaper" aria-hidden="true">
+        <div class="aurora a1"></div>
+        <div class="aurora a2"></div>
+        <div class="aurora a3"></div>
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="plw1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3daee9" stop-opacity="0.30"/><stop offset="1" stop-color="#6366f1" stop-opacity="0.16"/></linearGradient>
+                <linearGradient id="plw2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6366f1" stop-opacity="0.24"/><stop offset="1" stop-color="#3daee9" stop-opacity="0.12"/></linearGradient>
+                <linearGradient id="plw3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4f8df5" stop-opacity="0.20"/><stop offset="1" stop-color="#818cf8" stop-opacity="0.08"/></linearGradient>
+            </defs>
+            <path d="M0,120 C320,260 640,-40 980,120 C1250,250 1450,160 1600,60 L1600,0 L0,0 Z" fill="url(#plw3)"/>
+            <path d="M0,640 C260,520 520,760 820,640 C1100,530 1340,420 1600,520 L1600,900 L0,900 Z" fill="url(#plw1)"/>
+            <path d="M0,730 C300,640 560,850 900,745 C1180,660 1400,600 1600,690 L1600,900 L0,900 Z" fill="url(#plw2)"/>
+        </svg>
     </div>
-    <main class="pl-main">
-        <div class="pl-card">
-            <h1 class="pl-title">Sign in</h1>
-            <p class="pl-sub">To continue to your dashboard</p>
-            <div id="login-panel">
+    <div class="pl-clock">
+        <div id="pl-time" class="pl-anim d1">--:--</div>
+        <div id="pl-date" class="pl-anim d2">&nbsp;</div>
+    </div>
+    <main class="pl-center">
+        <div class="pl-glass pl-anim d3">
+            <div class="pl-avatar-wrap">
+                <div class="pl-avatar-glow" aria-hidden="true"></div>
+                <div class="pl-avatar-ring" aria-hidden="true"></div>
+                <div class="pl-avatar" aria-hidden="true">💲</div>
+            </div>
+            <div class="pl-user pl-anim d5">Secure Vault</div>
+            <div id="login-panel" class="pl-anim d6">
                 <div class="pl-stack" id="pl-form">
-                    <div id="login-step1">
-                        <label class="pl-label" for="acct-email">Account email</label>
-                        <div class="pl-field"><input type="email" id="acct-email" aria-label="Account email" autocomplete="username" autocapitalize="none" spellcheck="false" onkeydown="if(event.key==='Enter') loginNext()"></div>
-                        <button type="button" id="login-next" class="pl-btn" onclick="loginNext()"><span class="pl-btn-label">Continue</span></button>
-                    </div>
-                    <div id="login-step2" hidden>
-                        <div class="pl-who"><span class="pl-who-mail" id="pl-who-mail"></span><button type="button" class="pl-linkbtn pl-change" onclick="setLoginStep(1)">Change</button></div>
-                        <label class="pl-label" for="acct-pwd">Account password</label>
-                        <div class="pl-field"><input type="password" id="acct-pwd" aria-label="Account password" autocomplete="current-password" onkeydown="capsCheck(event); if(event.key==='Enter') loginEnter()" onkeyup="capsCheck(event)"><button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('acct-pwd')" title="Show/Hide" aria-label="Show or hide Account password" tabindex="-1"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
-                        <label class="pl-label" for="master-pwd">Vault passphrase</label>
-                        <div class="pl-field"><input type="password" id="master-pwd" aria-label="Vault passphrase" autocomplete="off" onkeydown="capsCheck(event); if(event.key==='Enter') initSession()" onkeyup="capsCheck(event)"><button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('master-pwd')" title="Show/Hide" aria-label="Show or hide Vault passphrase" tabindex="-1"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
-                        <p class="pl-help">The account password opens the cloud. The vault passphrase decrypts your data in this browser and never leaves it.</p>
-                        <button type="button" id="unlock-btn" class="pl-btn" onclick="initSession()" aria-label="Sign in" title="Sign in"><span class="pl-btn-label">Sign in</span></button>
+                    <div class="pl-field"><input type="email" id="acct-email" placeholder="Account email" aria-label="Account email" autocomplete="username" style="padding-right:16px" onkeydown="if(event.key==='Enter') initSession()"></div>
+                    <div class="pl-field"><input type="password" id="acct-pwd" placeholder="Account password" aria-label="Account password" autocomplete="current-password" onkeydown="capsCheck(event); if(event.key==='Enter') initSession()" onkeyup="capsCheck(event)"><button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('acct-pwd')" title="Show/Hide" aria-label="Show or hide Account password" tabindex="-1"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
+                    <div class="pl-form">
+                        <div class="pl-field"><input type="password" id="master-pwd" placeholder="Vault passphrase" aria-label="Vault passphrase" autocomplete="off" onkeydown="capsCheck(event); if(event.key==='Enter') initSession()" onkeyup="capsCheck(event)"><button type="button" class="toggle-password-btn" onclick="togglePasswordVisibility('master-pwd')" title="Show/Hide" aria-label="Show or hide Vault passphrase" tabindex="-1"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
+                        <button type="button" id="unlock-btn" class="pl-go" onclick="initSession()" aria-label="Unlock" title="Unlock">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>
+                        </button>
                     </div>
                 </div>
-                <div class="pl-rule"></div>
                 <button type="button" class="pl-linkbtn" onclick="showLoginPanel('forgot')">Forgot your account password?</button>
             </div>
             <div id="forgot-panel" class="pl-panel" hidden>
@@ -79,12 +88,15 @@
             <div id="pl-caps" class="pl-caps">Caps Lock is on</div>
             <div id="login-error" class="login-error" role="alert"></div>
             <div id="login-info" class="login-error login-info" role="status"></div>
+            <p class="pl-hint">The account password opens the cloud. The vault passphrase decrypts your data in this browser and never leaves it.</p>
         </div>
-        <p class="pl-note">
+    </main>
+    <footer class="pl-bar">
+        <span class="pl-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
             <span>AES-256 encrypted in your browser</span>
-        </p>
-    </main>
+        </span>
+    </footer>
 </div>
 
 <!-- RECURRING TEMPLATES MODAL -->
@@ -313,136 +325,6 @@
     </div>
 </div>
 
-<!-- NEW / EDIT GOAL MODAL (creates or edits name, target, saved balance, monthly saving pace, and target date) -->
-<div id="goal-modal" class="modal-overlay" onclick="if(event.target===this) closeGoalModal()">
-    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
-        <div class="modal-head">
-            <h3 id="goal-modal-title">New Goal</h3>
-            <button type="button" class="modal-close" onclick="closeGoalModal()" aria-label="Close">✕</button>
-        </div>
-        <div class="form-field">
-            <label for="gm-name">Goal Name</label>
-            <input type="text" id="gm-name" placeholder="e.g. Emergency fund" autocomplete="off" onkeydown="if(event.key==='Enter') saveGoalFromModal()">
-        </div>
-        <div class="form-row">
-            <div class="form-field">
-                <label for="gm-target">Target ($)</label>
-                <input type="number" id="gm-target" step="0.01" min="0" inputmode="decimal" placeholder="5000.00" oninput="updateGoalModalPreview()" onkeydown="if(event.key==='Enter') saveGoalFromModal()">
-            </div>
-            <div class="form-field">
-                <label for="gm-saved">Saved So Far ($)</label>
-                <input type="number" id="gm-saved" step="0.01" min="0" inputmode="decimal" placeholder="0.00" oninput="updateGoalModalPreview()" onkeydown="if(event.key==='Enter') saveGoalFromModal()">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-field">
-                <label for="gm-monthly">Monthly Contribution ($)</label>
-                <input type="number" id="gm-monthly" step="0.01" min="0" inputmode="decimal" placeholder="e.g. 250.00" oninput="updateGoalModalPreview()" onkeydown="if(event.key==='Enter') saveGoalFromModal()">
-            </div>
-            <div class="form-field">
-                <label for="gm-deadline">Target Date (Optional)</label>
-                <input type="date" id="gm-deadline" onchange="updateGoalModalPreview()" oninput="updateGoalModalPreview()" onkeydown="if(event.key==='Enter') saveGoalFromModal()">
-            </div>
-        </div>
-        <!-- Live preview box showing remaining balance, estimated time to goal, finish date, and deadline pace -->
-        <div class="tm-summary">
-            <div class="tm-sum-head"><span>Goal Preview</span><span id="gm-prev-pct">0%</span></div>
-            <div class="tm-sum-grid" style="grid-template-columns: repeat(2, 1fr);">
-                <div><small>Remaining</small><b id="gm-prev-rem">$0.00</b></div>
-                <div><small>Time to Reach</small><b id="gm-prev-eta">Set monthly amount</b></div>
-            </div>
-            <div class="tm-sum-grid" style="grid-template-columns: repeat(2, 1fr); margin-top: 8px;">
-                <div><small>Est. Finish Date</small><b id="gm-prev-finish">--</b></div>
-                <div><small>Target Pace</small><b id="gm-prev-pace">No target date</b></div>
-            </div>
-            <p class="tm-sum-note">Shows how long it takes at your monthly contribution alongside any target date.</p>
-        </div>
-        <div class="modal-actions">
-            <button type="button" class="btn-secondary" onclick="closeGoalModal()">Cancel</button>
-            <button type="button" class="btn" id="gm-save-btn" onclick="saveGoalFromModal()">Save Goal</button>
-        </div>
-    </div>
-</div>
-
-<!-- ADD / WITHDRAW GOAL FUNDS MODAL (replaces browser prompt/dropdown with a native dark modal) -->
-<div id="goal-fund-modal" class="modal-overlay" onclick="if(event.target===this) closeGoalFundModal()">
-    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="goal-fund-modal-title">
-        <div class="modal-head">
-            <h3 id="goal-fund-modal-title">Add Funds</h3>
-            <button type="button" class="modal-close" onclick="closeGoalFundModal()" aria-label="Close">✕</button>
-        </div>
-        <p class="modal-note" id="gfm-goal-sub"></p>
-        <div class="form-row">
-            <div class="form-field">
-                <label for="gfm-mode">Action</label>
-                <select id="gfm-mode" onchange="updateGoalFundPreview()">
-                    <option value="add">Add funds (+)</option>
-                    <option value="withdraw">Withdraw funds (-)</option>
-                </select>
-            </div>
-            <div class="form-field">
-                <label for="gfm-amount">Amount ($)</label>
-                <input type="number" id="gfm-amount" step="0.01" min="0" inputmode="decimal" placeholder="100.00" oninput="updateGoalFundPreview()" onkeydown="if(event.key==='Enter') saveGoalFundFromModal()">
-            </div>
-        </div>
-        <div class="form-field">
-            <label for="gfm-date">Date</label>
-            <input type="date" id="gfm-date" onkeydown="if(event.key==='Enter') saveGoalFundFromModal()">
-        </div>
-        <!-- Live balance impact preview before applying funds -->
-        <div class="tm-summary">
-            <div class="tm-sum-head"><span>Updated Balance</span><span id="gfm-prev-pct">0%</span></div>
-            <div class="tm-sum-grid" style="grid-template-columns: repeat(2, 1fr);">
-                <div><small>Current Saved</small><b id="gfm-prev-curr">$0.00</b></div>
-                <div><small>After Move</small><b id="gfm-prev-after" class="text-success">$0.00</b></div>
-            </div>
-            <p class="tm-sum-note" id="gfm-prev-note">Updates your goal balance and records a point on the goal progress chart.</p>
-        </div>
-        <div class="modal-actions">
-            <button type="button" class="btn-secondary" onclick="closeGoalFundModal()">Cancel</button>
-            <button type="button" class="btn" id="gfm-save-btn" onclick="saveGoalFundFromModal()">Apply Funds</button>
-        </div>
-    </div>
-</div>
-
-<!-- EDIT SUBSCRIPTION MODAL -->
-<div id="sub-edit-modal" class="modal-overlay" onclick="if(event.target===this) closeSubEditModal()">
-    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="sub-edit-modal-title">
-        <div class="modal-head">
-            <h3 id="sub-edit-modal-title">Edit Subscription</h3>
-            <button type="button" class="modal-close" onclick="closeSubEditModal()" aria-label="Close">✕</button>
-        </div>
-        <div class="form-field">
-            <label for="sem-name">Name</label>
-            <input type="text" id="sem-name" autocomplete="off" onkeydown="if(event.key==='Enter') saveSubEditFromModal()">
-        </div>
-        <div class="form-row">
-            <div class="form-field">
-                <label for="sem-amount">Amount ($)</label>
-                <input type="number" id="sem-amount" step="0.01" min="0.01" inputmode="decimal" onkeydown="if(event.key==='Enter') saveSubEditFromModal()">
-            </div>
-            <div class="form-field">
-                <label for="sem-cycle">Cycle</label>
-                <select id="sem-cycle" onkeydown="if(event.key==='Enter') saveSubEditFromModal()">
-                    <option value="weekly">Weekly</option>
-                    <option value="fortnightly">Fortnightly</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="quarterly">Quarterly</option>
-                    <option value="yearly">Yearly</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-field">
-            <label for="sem-next">Next Due Date</label>
-            <input type="date" id="sem-next" onkeydown="if(event.key==='Enter') saveSubEditFromModal()">
-        </div>
-        <div class="modal-actions">
-            <button type="button" class="btn-secondary" onclick="closeSubEditModal()">Cancel</button>
-            <button type="button" class="btn" onclick="saveSubEditFromModal()">Save Subscription</button>
-        </div>
-    </div>
-</div>
-
 <!-- SECURITY MODAL: change vault passphrase / account password -->
 <div id="security-modal" class="modal-overlay" onclick="if(event.target===this) closeSecurityModal()">
     <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="security-modal-title">
@@ -540,7 +422,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
                 <span>Health check</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-03-proton-look</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-02-transfer-match</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -892,15 +774,8 @@
         </div>
     </div>
 
-    <!-- SAVINGS GOALS VIEW (header + Add Goal modal button + summary cards + goal cards grid) -->
+    <!-- SAVINGS GOALS VIEW -->
     <div id="goals-view" class="view-pane" style="display: none;">
-        <div class="page-head">
-            <div class="page-head-title">
-                <h2><span class="h-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg></span>Savings Goals</h2>
-                <span id="goals-status" class="chip">No goals yet</span>
-            </div>
-            <button type="button" class="btn" onclick="openGoalModal()">+ Add Goal</button>
-        </div>
         <div class="annual-grid">
             <div class="stat-card">
                 <span class="stat-card-title">Total Saved</span>
@@ -917,6 +792,19 @@
             <div class="stat-card">
                 <span class="stat-card-title" id="goals-avg-title">Avg Net Savings / Month</span>
                 <span id="goals-avg" class="stat-card-value">$0.00</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h2><span class="h-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg></span>Add a Goal</h2>
+                <span id="goals-status" class="chip">No goals yet</span>
+            </div>
+            <div class="goal-form">
+                <input type="text" id="goal-name" placeholder="Goal name (e.g. Emergency fund)" aria-label="Goal name" onkeydown="if(event.key==='Enter') addGoal()">
+                <input type="number" step="0.01" id="goal-target" placeholder="Target ($)" aria-label="Target amount">
+                <input type="number" step="0.01" id="goal-saved" placeholder="Saved so far ($)" aria-label="Already saved">
+                <input type="date" id="goal-deadline" title="Target date (optional)" aria-label="Target date">
+                <button class="btn" onclick="addGoal()">+ Add Goal</button>
             </div>
         </div>
         <div id="goals-list" class="goals-grid"></div>
@@ -1414,7 +1302,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-03-proton-look', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-02-transfer-match', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark'];

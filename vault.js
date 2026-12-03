@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-02-transfer-match';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -84,7 +84,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
     }
     function updateLockClock() {
         const o = document.getElementById('login-overlay');
-        if (!o || o.style.display === 'none' || !document.getElementById('pl-time')) return;   // the sign-in screen no longer shows a clock
+        if (!o || o.style.display === 'none') return;
         const n = new Date();
         const hm = n.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
         const sec = n.toLocaleTimeString('en-AU', { second: '2-digit' }).padStart(2, '0');
@@ -95,30 +95,9 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
         const g = document.getElementById('pl-greet');
         if (g && g.innerText !== greet) g.innerText = greet;
     }
-    // Sign-in has two steps: 1 = account email, 2 = account password + vault passphrase
-    function setLoginStep(n, quiet) {
-        const s1 = document.getElementById('login-step1'), s2 = document.getElementById('login-step2');
-        if (!s1 || !s2) return;
-        s1.hidden = n !== 1; s2.hidden = n !== 2;
-        const who = document.getElementById('pl-who-mail');
-        if (who) who.textContent = document.getElementById('acct-email').value.trim();
-        const err = document.getElementById('login-error'); if (err) err.style.display = 'none';
-        // move the cursor to the first box, but never steal it if you are already typing in one of the login boxes
-        if (!quiet) setTimeout(() => { const f = document.getElementById(n === 1 ? 'acct-email' : 'acct-pwd'), ae = document.activeElement; if (f && f.offsetParent && !(ae && ae.matches && ae.matches('#login-overlay input'))) f.focus(); }, 30);
-    }
-    function loginNext() {
-        const email = document.getElementById('acct-email').value.trim();
-        if (!email || !/^\S+@\S+$/.test(email)) { showLoginError('Enter your account email.'); document.getElementById('acct-email').focus(); return; }
-        setLoginStep(2);
-    }
-    function loginEnter() {   // Enter in the password box: go on to the passphrase, or sign in if that is already filled
-        const m = document.getElementById('master-pwd');
-        if (!m.value) m.focus(); else initSession();
-    }
     function showLoginPanel(name) {
         const map = { login: 'login-panel', forgot: 'forgot-panel', recovery: 'recovery-panel' };
         Object.keys(map).forEach(k => { document.getElementById(map[k]).hidden = (k !== name); });
-        if (name === 'login') setLoginStep(1, true);
         ['login-error', 'login-info'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
         if (name === 'forgot') {
             document.getElementById('reset-email').value = document.getElementById('acct-email').value.trim();

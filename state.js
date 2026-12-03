@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-02-transfer-match';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -155,7 +155,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-03-
 
     let editingBudgetCat = null;
     let txmCatTouched = false;
-    const OV_PALETTE = ['#6d4aff', '#1ea885', '#f59e0b', '#a78bfa', '#ec4899', '#8b8798'];
+    const OV_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b'];
     const OV_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const OV_SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const OV_ICON = {

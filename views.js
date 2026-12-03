@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-02-transfer-match';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -21,19 +21,18 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-
         const map = {};
         let total = 0;
         const ds = datasets[key];
-        if (!ds || !Array.isArray(ds.data)) return { map, total, exists: false };
+        if (!ds || !Array.isArray(ds.data)) return { map, total };
         ds.data.forEach(t => {
             if (!isReportableTx(t)) return;
             const d = parseFloat(t.debit) || 0;
             if (d <= 0) return;
-            const day = parseInt(String(t.date || '').slice(0, 2), 10);
-            if (!Number.isFinite(day) || day < 1 || day > 31) return;
+            const day = parseInt(String(t.date).slice(0, 2), 10);
             if (cutoffDay && day > cutoffDay) return;
             const c = t.cost || 'Uncategorised';
             map[c] = (map[c] || 0) + d;
             total += d;
         });
-        return { map, total, exists: true };
+        return { map, total };
     }
 
     function renderCategoryComparison() {
@@ -43,76 +42,60 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-
         if (!mName) { box.innerHTML = ''; return; }
         const yr = parseInt(activeMonthKey.slice(mName.length), 10);
         const mIdx = rawMonthNames.indexOf(mName);
-        const selectedStart = new Date(yr, mIdx, 1);
         const today = startOfToday();
-        const currentStart = new Date(today.getFullYear(), today.getMonth(), 1);
-        if (selectedStart > currentStart) {
-            box.innerHTML = '<div class="empty-note">Choose the current month or an earlier month to compare spending.</div>';
+        const monthStart = new Date(yr, mIdx, 1);
+        const thisMonthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+        if (monthStart > thisMonthStart) {
+            box.innerHTML = '<div class="empty-note">Comparisons are available for the current and past months.</div>';
             return;
         }
-
-        const isCurrent = selectedStart.getTime() === currentStart.getTime();
-        const currentCutoff = isCurrent ? today.getDate() : 0;
-        const previousDate = new Date(yr, mIdx - 1, 1);
-        const previousKey = monthKeyOfDate(previousDate);
-        const previousCutoff = isCurrent
-            ? Math.min(currentCutoff, new Date(previousDate.getFullYear(), previousDate.getMonth() + 1, 0).getDate())
-            : 0;
-        const current = spendByCategory(activeMonthKey, currentCutoff);
-        const previous = spendByCategory(previousKey, previousCutoff);
-
-        if (!previous.exists) {
-            box.innerHTML = `<div class="empty-note">There is no saved spending data for ${previousDate.toLocaleString('en-AU', { month: 'long', year: 'numeric' })} yet.</div>`;
+        const isCurrent = monthStart.getTime() === thisMonthStart.getTime();
+        const cutoff = isCurrent ? today.getDate() : 0;
+        const cur = spendByCategory(activeMonthKey, cutoff);
+        const prior = [];
+        for (let k = 1; k <= 3; k++) {
+            const r = spendByCategory(monthKeyOfDate(new Date(yr, mIdx - k, 1)), cutoff);
+            if (r.total > 0) prior.push(r);
+        }
+        if (!prior.length) {
+            box.innerHTML = '<div class="empty-note">Not enough history yet. Comparisons appear once a previous month has spending.</div>';
             return;
         }
-
-        const selectedMonthLabel = mName.charAt(0).toUpperCase() + mName.slice(1);
-        const currentLabel = isCurrent ? 'This month so far' : selectedMonthLabel;
-        const previousLabel = isCurrent ? 'Same period last month' : previousDate.toLocaleString('en-AU', { month: 'long' });
-        const difference = current.total - previous.total;
-        const percent = previous.total > 0 ? (difference / previous.total) * 100 : null;
-        const trendClass = difference > 0.005 ? 'up' : difference < -0.005 ? 'down' : 'flat';
-        const trendText = percent === null
-            ? (current.total > 0 ? 'New spending' : 'No change')
-            : `${Math.abs(percent).toFixed(0)}% ${difference > 0.005 ? 'higher' : difference < -0.005 ? 'lower' : 'the same'}`;
-        const trendDescription = difference > 0.005 ? 'higher than' : difference < -0.005 ? 'lower than' : 'the same as';
+        const n = prior.length;
+        const avg = {};
+        let avgTotal = 0;
+        prior.forEach(p => {
+            Object.keys(p.map).forEach(c => { avg[c] = (avg[c] || 0) + p.map[c] / n; });
+            avgTotal += p.total / n;
+        });
+        const cats = new Set([...Object.keys(cur.map), ...Object.keys(avg)]);
+        const rows = [...cats].map(c => ({ c, cur: cur.map[c] || 0, avg: avg[c] || 0 }))
+            .map(r => ({ ...r, diff: r.cur - r.avg }))
+            .filter(r => Math.abs(r.diff) >= 5)
+            .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+            .slice(0, 6);
+        const totalDiff = cur.total - avgTotal;
+        const totalPct = avgTotal > 0 ? (totalDiff / avgTotal) * 100 : null;
+        const tCls = totalDiff > 0 ? 'up' : 'down';
         const summary = `
             <div class="cmp-summary">
-                <div class="cmp-summary-main">
-                    <span class="cmp-kicker">Total spending</span>
-                    <div class="cmp-total-line"><strong>${fmt(current.total)}</strong><span>vs ${fmt(previous.total)}</span></div>
-                    <span class="cmp-summary-caption">${currentLabel} is ${trendDescription} ${previousLabel}</span>
-                </div>
-                <span class="cmp-delta ${trendClass}">${trendText}</span>
+                <span><strong>${fmt(cur.total)}</strong> <span style="color: var(--text-muted);">vs ${fmt(avgTotal)} average</span></span>
+                ${totalPct === null ? '' : `<span class="cmp-delta ${tCls}">${totalDiff > 0 ? '▲' : '▼'} ${Math.abs(totalPct).toFixed(0)}%</span>`}
             </div>`;
-
-        const cats = new Set([...Object.keys(current.map), ...Object.keys(previous.map)]);
-        const rows = [...cats]
-            .map(c => ({ name: c, current: current.map[c] || 0, previous: previous.map[c] || 0 }))
-            .map(r => ({ ...r, difference: r.current - r.previous }))
-            .filter(r => Math.abs(r.difference) >= 5)
-            .sort((a, b) => Math.abs(b.difference) - Math.abs(a.difference))
-            .slice(0, 6);
         const list = rows.length ? rows.map(r => {
-            const isNew = r.previous === 0 && r.current > 0;
-            const cls = isNew ? 'new' : r.difference > 0.005 ? 'up' : r.difference < -0.005 ? 'down' : 'flat';
-            const pct = isNew ? 'New' : r.previous > 0
-                ? `${r.difference > 0 ? '▲' : r.difference < 0 ? '▼' : '—'} ${Math.abs((r.difference / r.previous) * 100).toFixed(0)}%`
-                : 'No change';
-            const max = Math.max(r.current, r.previous, 1);
-            const currentWidth = Math.min(100, (r.current / max) * 100);
-            const previousWidth = Math.min(100, (r.previous / max) * 100);
+            const isNew = r.avg === 0;
+            const cls = isNew ? 'new' : (r.diff > 0 ? 'up' : 'down');
+            const pct = isNew ? 'New' : `${r.diff > 0 ? '▲' : '▼'} ${Math.abs((r.diff / r.avg) * 100).toFixed(0)}%`;
+            const max = Math.max(r.cur, r.avg, 1);
             return `
                 <div class="cmp-row">
-                    <div class="cmp-top"><span class="cmp-name">${esc(r.name)}</span><span class="cmp-delta ${cls}">${pct}</span></div>
-                    <div class="cmp-bar" aria-label="${esc(r.name)} spending comparison"><div class="cmp-fill ${cls}" style="width: ${currentWidth.toFixed(1)}%"></div><div class="cmp-tick" style="left: calc(${previousWidth.toFixed(1)}% - 1px)" title="${previousLabel}: ${fmt(r.previous)}"></div></div>
-                    <div class="cmp-sub"><span>${currentLabel}: ${fmt(r.current)}</span><span>${previousLabel}: ${fmt(r.previous)}</span></div>
+                    <div class="cmp-top"><span class="cmp-name">${esc(r.c)}</span><span class="cmp-delta ${cls}">${pct}</span></div>
+                    <div class="cmp-bar"><div class="cmp-fill ${cls}" style="width: ${((r.cur / max) * 100).toFixed(1)}%"></div><div class="cmp-tick" style="left: calc(${((r.avg / max) * 100).toFixed(1)}% - 1px)" title="Average"></div></div>
+                    <div class="cmp-sub"><span>This month ${fmt(r.cur)}</span><span>Avg ${fmt(r.avg)}</span></div>
                 </div>`;
-        }).join('') : '<div class="empty-note">No category changed by $5 or more between these periods.</div>';
-        const periodNote = isCurrent
-            ? `Comparing ${selectedMonthLabel} 1–${currentCutoff} with ${previousDate.toLocaleString('en-AU', { month: 'long' })} 1–${previousCutoff}. The previous month is capped at its last calendar day.`
-            : `Comparing the full ${selectedMonthLabel} month with the full ${previousDate.toLocaleString('en-AU', { month: 'long' })} month.`;
-        box.innerHTML = `${summary}<div class="cmp-legend"><span><i class="cmp-legend-bar"></i> Selected month</span><span><i class="cmp-legend-tick"></i> Previous month</span></div><div class="cmp-section-label">Biggest category changes</div><div class="cmp-list">${list}</div><div class="cmp-foot">${periodNote} Transfers between your own accounts and opening-balance entries are excluded.</div>`;
+        }).join('') : '<div class="empty-note">Spending is in line with your average.</div>';
+        const note = `Average of your previous ${n} month${n > 1 ? 's' : ''}${isCurrent ? `, compared at the same point of the month (day ${cutoff})` : ''}. The tick marks the average.`;
+        box.innerHTML = `${summary}<div class="cmp-list">${list}</div><div class="cmp-foot">${note}</div>`;
     }
 
     function setNavGroupOpen(group, open) {
