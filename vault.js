@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-04-interest-all';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -603,7 +603,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
             void el.offsetWidth;
             el.style.animation = '';
         });
-        updateLockClock();
+
         ['acct-pwd', 'master-pwd'].forEach(id => {
             const inp = document.getElementById(id);
             inp.value = '';

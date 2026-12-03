@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-04-interest-all';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -14,7 +14,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
     function setFx(on) {
         applyFx(on);
         try { localStorage.setItem('dashboard_fx', on ? 'on' : 'off'); } catch (_) { /* storage unavailable */ }
-        showToast(on ? 'Glass effects on' : 'Glass effects off · lighter and faster');
+        showToast(on ? 'Effects on' : 'Effects off · lighter and faster');
     }
 
 
@@ -122,7 +122,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
         const currentTheme = document.documentElement.getAttribute('data-theme');
         const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', newTheme);
-        localStorage.setItem('dashboard_theme', newTheme);
+        try { localStorage.setItem('dashboard_theme', newTheme); } catch (_) { }
         updateThemeToggleButton(newTheme);
         showToast(`Switched to ${newTheme} mode`);
     }

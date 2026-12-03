@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-04-interest-all';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -557,6 +557,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-
             case 'review': renderYearReview(); return;
             case 'accounts': renderAccountsView(); return;
             case 'interest': renderInterest(); return;
+            case 'interestall': renderInterestAll(); return;
         }
         syncRolloverBalances();
         renderTransactions();
@@ -654,7 +655,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-03-
         const addCat = (key2, cut, out) => {
             const ds = datasets[key2];
             ((ds && ds.data) || []).forEach(t => {
-                if (isRolloverTx(t)) return;
+                if (!isReportableTx(t)) return;
                 const v = parseFloat(t.debit) || 0;
                 if (v <= 0) return;
                 const day = parseInt(String(t.date).slice(0, 2), 10);

@@ -121,5 +121,24 @@ assert.equal(run("getMonthFinancials('december2026').carriedPending"),-1051.99);
 assert.equal(run("getMonthFinancials('december2026').projectedBalance"),-142.68);
 run("syncRolloverBalances('2027')");
 assert.equal(run("getMonthFinancials('january2027').opening"),2679.07);
+
+// Income schedule deduplication (both new 'Credit' method and legacy 'Transfer' method) and Undo on mirror delete
+run("accounts=[{id:'main',name:'Main',type:'everyday',data:getAcctState()},{id:'sav',name:'Savings',type:'savings',data:cleanAcctData({})}]; activeAccountId='main'; activeMonthKey='november2026'; schedules=[{id:'in-pay',name:'Salary',amount:2500,kind:'in',cycle:'monthly',nextDate:'2026-11-27',category:'Wages',active:true}]; datasets.november2026.data=[]; makeScheduleTx(schedules[0], false)");
+assert.equal(run("datasets.november2026.data[0].method"), 'Credit');
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"), true);
+run("datasets.november2026.data[0].method='Transfer'");
+assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"), true);
+// Rollover carryover skips empty months before first activity, and per-month budget removal preserves default
+run("enableBudgetRollover=true; categoryBudgets={Food:200}; datasets.january2026.data=[]; datasets.february2026.data=[]; datasets.march2026.data=[{date:'05/03/2026',desc:'Lunch',cost:'Food',debit:50,credit:0,paid:'YES'}]; activeMonthKey='april2026'");
+assert.equal(run("getCategoryRolloverCarryover('Food','april2026')"), 150);
+run("calculateMetrics=()=>{}; updateCategoryBudget('Food', 0)");
+assert.equal(run("getCategoryBudgetForMonth('Food','april2026')"), 0);
+assert.equal(run("getCategoryBudgetForMonth('Food','may2026')"), 200);
+// Deleting a receiving transfer mirror line and clicking Undo restores both the mirror and the sender link
+run("accounts=[{id:'main',name:'Main',type:'everyday',data:cleanAcctData({})},{id:'sav',name:'Savings',type:'savings',data:cleanAcctData({})}]; activeAccountId='main'; setAcctState(accounts[0].data); datasets.november2026={title:'November 2026',data:[{date:'10/11/2026',desc:'To Sav',cost:'Transfer Out',debit:300,credit:0,method:'Transfer',paid:'YES',xfer:{to:'sav',id:'lnk1'}}]}; reconcileTransfers(); applyAccount('sav'); activeMonthKey='november2026'; deleteTx(datasets.november2026.data.findIndex(t=>t.xferFrom));");
+assert.equal(run("accounts.find(a=>a.id==='main').data.datasets.november2026.data[0].xfer"), undefined);
+run("window._toastOpts.fn(); reconcileTransfers();");
+assert.equal(run("datasets.november2026.data.some(t=>t.xferFrom && t.xferFrom.id==='lnk1')"), true);
+assert.equal(run("accounts.find(a=>a.id==='main').data.datasets.november2026.data[0].xfer.id"), 'lnk1');
 console.log('PASS: financials; paid/pending; rollovers; opening-balance classification; strict dates; weekly schedules; schedule direction; linked transfer mirrors');
 })().catch(e=>{console.error(e);process.exit(1)});

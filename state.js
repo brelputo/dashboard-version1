@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-04-interest-all';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -146,6 +146,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-03-
         investments:   { pane: 'invest-view',        month: true },
         networth:      { pane: 'networth-view',      month: true },
         interest:      { pane: 'interest-view',      month: false },
+        interestall:   { pane: 'interestall-view',   month: false },
         accounts:      { pane: 'accounts-view',      month: false, year: false },
         review:        { pane: 'review-view',        month: false },
         multiyear:     { pane: 'multi-year-view',    month: false, year: false },

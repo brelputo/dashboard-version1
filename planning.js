@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-04-interest-all';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -577,7 +577,7 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
                 // A transfer schedule can only be satisfied by an explicitly linked transfer
                 // to its exact destination. Legacy/unlinked transfer-looking rows are ambiguous
                 // and must never suppress a scheduled transfer.
-                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.method || '').trim().toLowerCase() === 'transfer' || String(t.cost || '').trim().toLowerCase() === 'transfer out';
+                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.cost || '').trim().toLowerCase() === 'transfer out' || (sc.kind === 'out' && String(t.method || '').trim().toLowerCase() === 'transfer');
                 if (sc.kind === 'transfer') {
                     if (!sc.toAccount || !t.xfer || t.xfer.to !== sc.toAccount) return false;
                 } else if (tIsTr || t.xfer || t.xferFrom) return false;
@@ -1627,6 +1627,7 @@ function interestMonth(key) {
 }
 
 function openInterestEntry() {
+    if (!creditCategories.some(c => INTEREST_RE.test(c))) { creditCategories.push('Interest'); saveToSupabase(); }
     openTransactionModal();
     document.getElementById('tm-type').value = 'credit';
     onTxnTypeChange();
@@ -1637,11 +1638,109 @@ function openInterestEntry() {
     setTimeout(() => document.getElementById('tm-amount').focus(), 60);
 }
 
+
+/* ---- Interest charts: month vs previous month, month by month, growth, payment by payment ---- */
+const INT_LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function intRate(r) { return (r && r.avg > 0 && r.interest > 0 && r.days) ? (r.interest / r.avg) * (365 / r.days) * 100 : null; }
+function intPrevMonth(r, yr) {
+    const pi = (r.i + 11) % 12, py = r.i === 0 ? yr - 1 : yr;
+    const p = interestMonth(rawMonthNames[pi] + py);
+    return (p && p.elapsed > 0) ? p : null;
+}
+function interestPayments(yr) {
+    const out = [];
+    for (let i = 0; i < 12; i++) {
+        const ds = datasets[rawMonthNames[i] + yr];
+        if (!ds || !Array.isArray(ds.data)) continue;
+        ds.data.forEach(t => {
+            if (isRolloverTx(t) || !txIsPaid(t)) return;
+            const c = parseFloat(t.credit) || 0;
+            if (c > 0 && INTEREST_RE.test(t.creditCat || '')) { const d = parseDateString(t.date); if (d) out.push({ date: t.date, d, amt: c }); }
+        });
+    }
+    out.sort((a, b) => a.d - b.d);
+    return out;
+}
+function intChange(now, before) {
+    if (before === null || before === undefined) return { txt: '—', cls: '' };
+    const diff = now - before, pct = before > 0 ? (diff / before) * 100 : null;
+    const cls = diff > 0.004 ? 'text-success' : (diff < -0.004 ? 'text-danger' : '');
+    return { diff, pct, cls, txt: (Math.abs(diff) < 0.005 ? 'no change' : signedMoney(diff)) + (pct === null || Math.abs(diff) < 0.005 ? '' : ' (' + (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(1) + '%)') };
+}
+function intChartsHtml(yr, months, box) {
+    const paid = months.filter(r => r.interest > 0);
+    if (!paid.length) return '';
+    const cur = paid[paid.length - 1], prev = intPrevMonth(cur, yr);
+    const curName = INT_LONG[cur.i], prevName = prev ? INT_LONG[prev.i] : INT_LONG[(cur.i + 11) % 12];
+    // 1) this month vs last month
+    const cr = intRate(cur), pr = prev ? intRate(prev) : null;
+    const ch = intChange(cur.interest, prev && prev.interest > 0 ? prev.interest : (prev ? 0 : null));
+    const rch = (cr !== null && pr !== null) ? (cr - pr) : null;
+    const maxCmp = Math.max(cur.interest, prev ? prev.interest : 0, 0.01);
+    const bar = (label, val, rate, cls) => `<div class="int-cmp-row"><div class="int-cmp-lbl">${esc(label)}</div><div class="int-cmp-track"><div class="int-cmp-fill ${cls}" style="width:${Math.max(val > 0 ? 3 : 0, (val / maxCmp) * 100).toFixed(1)}%"></div></div><div class="int-cmp-val">${val > 0 ? fmt(val) : '—'}<span>${rate === null ? '' : rate.toFixed(2) + '% a year'}</span></div></div>`;
+    const cmp = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">${esc(curName)} compared with ${esc(prevName)}</div>
+        ${bar(curName, cur.interest, cr, 'now')}${bar(prevName, prev ? prev.interest : 0, pr, 'before')}
+        <div class="int-cmp-sum">Change: <strong class="${ch.cls}">${esc(ch.txt)}</strong>${rch === null ? '' : ` &nbsp;·&nbsp; Yearly rate: <strong class="${rch > 0.004 ? 'text-success' : (rch < -0.004 ? 'text-danger' : '')}">${rch >= 0 ? '+' : '−'}${Math.abs(rch).toFixed(2)} points</strong>`}</div>
+        <p class="acct-note" style="margin:8px 0 0">Months have different numbers of days, so the yearly rate is the fairest way to compare them.</p></div>`;
+
+    // 2) month by month bars
+    const W = Math.max(320, Math.min(960, Math.round((box.clientWidth || 640) - 44))), H = W < 500 ? 220 : 250;
+    const pl = 54, pr_ = 14, pt = 26, pb = 30, iw = W - pl - pr_, ih = H - pt - pb;
+    const maxV = Math.max(1, ...months.map(r => r.interest));
+    const step = mvNiceStep(maxV, 4), tickN = Math.ceil(maxV / step), top = tickN * step;
+    const yy = v => pt + (1 - v / top) * ih, slot = iw / 12, bw = Math.min(46, slot * 0.62);
+    let grid = '', xl = '', bars = '';
+    for (let k = 0; k <= tickN; k++) { const v = k * step, y = yy(v); grid += `<line class="mv-grid-line" x1="${pl}" x2="${W - pr_}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="mv-axis" x="${pl - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${fmt(v).replace(/\.00$/, '')}</text>`; }
+    const isPrev = r => !!(prev && r && prev.y === yr && r.i === prev.i), isCur = r => !!(r && r.i === cur.i);
+    const byI = {}; months.forEach(r => { byI[r.i] = r; });
+    for (let k = 0; k < 12; k++) {
+        const cx = pl + slot * k + slot / 2, r = byI[k];
+        if (W >= 500 || k % 2 === 0 || (r && isCur(r))) xl += `<text class="mv-axis${isCur(r) ? ' int-axis-now' : ''}" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${SHORT_MONTHS[k]}</text>`;
+        if (!r || !(r.interest > 0)) continue;
+        const h = Math.max(2, (r.interest / top) * ih), cls = isCur(r) ? 'now' : (isPrev(r) ? 'before' : 'other');
+        const pm = intPrevMonth(r, yr), c2 = intChange(r.interest, pm && pm.interest > 0 ? pm.interest : null);
+        const tip = `${INT_LONG[k]} ${yr}: ${fmt(r.interest)} interest` + (intRate(r) !== null ? ` (${intRate(r).toFixed(2)}% a year)` : '') + (c2.txt !== '—' ? `. Compared with ${INT_LONG[(k + 11) % 12]}: ${c2.txt}` : '');
+        bars += `<rect class="int-bar ${cls}" x="${(cx - bw / 2).toFixed(1)}" y="${(pt + ih - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(tip)}</title></rect>`;
+        if (W >= 560 || isCur(r)) bars += `<text class="int-val" x="${cx.toFixed(1)}" y="${(pt + ih - h - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(r.interest))}</text>`;
+    }
+    const monthly = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Interest paid, month by month · ${yr}</div>
+        <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Interest paid each month in ${yr}">${grid}${xl}${bars}</svg></div>
+        <div class="int-legend"><span><i class="int-sw now"></i>${esc(curName)}</span>${prev ? `<span><i class="int-sw before"></i>${esc(prevName)}</span>` : ''}<span><i class="int-sw other"></i>Other months</span></div></div>`;
+
+    // 3) running total
+    let run = 0; const pts = months.map(r => { run += r.interest; return { i: r.i, v: run, add: r.interest }; });
+    const maxT = Math.max(1, run), stepT = mvNiceStep(maxT, 4), tickT = Math.ceil(maxT / stepT), topT = tickT * stepT;
+    const x = i => pl + (i / 11) * iw, y2 = v => pt + (1 - v / topT) * ih;
+    let g2 = '', x2 = '';
+    for (let k = 0; k <= tickT; k++) { const v = k * stepT, y = y2(v); g2 += `<line class="mv-grid-line" x1="${pl}" x2="${W - pr_}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="mv-axis" x="${pl - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${fmt(v).replace(/\.00$/, '')}</text>`; }
+    for (let k = 0; k < 12; k++) if (W >= 500 || k % 2 === 0) x2 += `<text class="mv-axis" x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${SHORT_MONTHS[k]}</text>`;
+    const line = pts.map((q, n) => (n ? 'L' : 'M') + x(q.i).toFixed(1) + ',' + y2(q.v).toFixed(1)).join('');
+    const area = line + `L${x(pts[pts.length - 1].i).toFixed(1)},${y2(0).toFixed(1)}L${x(pts[0].i).toFixed(1)},${y2(0).toFixed(1)}Z`;
+    const dots = pts.map(q => `<circle class="iv-dot${q.i === cur.i ? ' sel' : ''}" cx="${x(q.i).toFixed(1)}" cy="${y2(q.v).toFixed(1)}" r="${q.i === cur.i ? 6 : 4.5}"><title>${esc(SHORT_MONTHS[q.i] + ' ' + yr + ': ' + fmt(q.v) + ' earned so far (' + signedMoney(q.add) + ' this month)')}</title></circle>`).join('');
+    const lastP = pts[pts.length - 1];
+    const lbl = `<text class="iv-val" x="${Math.min(W - pr_ - 30, Math.max(pl + 30, x(lastP.i))).toFixed(1)}" y="${(y2(lastP.v) - 14).toFixed(1)}" text-anchor="middle">${esc(fmt(lastP.v))}</text>`;
+    const growth = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Total interest earned so far · ${yr}</div>
+        <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Total interest earned so far in ${yr}: ${esc(fmt(lastP.v))}">${g2}${x2}<path class="iv-area" d="${area}"/><path class="iv-line" d="${line}"/>${dots}${lbl}</svg></div>
+        <p class="acct-note" style="margin:8px 0 0">The line climbs each time the bank pays you. A steeper climb means bigger payments.</p></div>`;
+
+    // 4) payment by payment
+    const pays = interestPayments(yr);
+    let list = '';
+    if (pays.length) {
+        const maxP = Math.max(...pays.map(p => p.amt));
+        const rows = pays.map((p, n) => {
+            const c = intChange(p.amt, n ? pays[n - 1].amt : null);
+            return `<div class="int-pay"><div class="int-pay-date">${esc(p.date)}</div><div class="int-pay-track"><div class="int-pay-fill${n === pays.length - 1 ? ' now' : ''}" style="width:${Math.max(3, (p.amt / maxP) * 100).toFixed(1)}%"></div></div><div class="int-pay-amt">${fmt(p.amt)}</div><div class="int-pay-chg ${c.cls}">${n ? esc(c.txt) : 'first payment'}</div></div>`;
+        }).reverse().join('');
+        list = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Every interest payment, one by one · ${yr}</div><div class="int-pays">${rows}</div><p class="acct-note" style="margin:8px 0 0">Newest first. The change on each line is compared with the payment before it.</p></div>`;
+    }
+    return `<div class="int-charts">${cmp}${monthly}${growth}${list}</div>`;
+}
+
 function renderInterest() {
     const box = document.getElementById('int-body'), sub = document.getElementById('int-sub');
     if (!box) return;
     syncRolloverBalances();
-    if (!creditCategories.some(c => INTEREST_RE.test(c))) { creditCategories.push('Interest'); saveToSupabase(); }
     const yr = parseInt(selectedYear, 10);
     const months = [];
     for (let i = 0; i < 12; i++) { const r = interestMonth(rawMonthNames[i] + yr); if (r && r.elapsed > 0) months.push(r); }
@@ -1662,7 +1761,8 @@ function renderInterest() {
     const firstActive = months.findIndex(r => r.avg > 0 || r.interest > 0);
     const rows = months.slice(Math.max(0, firstActive)).map(r => {
         const mr = (r.avg > 0 && r.interest > 0) ? (r.interest / r.avg) * (365 / r.days) * 100 : null;
-        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td></tr>`;
+        const pm = intPrevMonth(r, yr), cc = (r.interest > 0 && pm && pm.interest > 0) ? intChange(r.interest, pm.interest) : { txt: '—', cls: '' };
+        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
     }).join('');
     box.innerHTML = `
         <p class="int-hero">You earned <strong>${fmt(total)}</strong> in interest in ${yr}${rate === null ? '' : `, which works out to about <strong>${rate.toFixed(2)}% a year</strong> on an average balance of <strong>${fmt(wAvg)}</strong>`}.</p>
@@ -1672,9 +1772,174 @@ function renderInterest() {
             <div class="stat-card">${help('Average balance', 'The average of your daily balance since the first month interest was paid. Only lines marked Paid are counted.')}<span class="stat-card-value">${fmt(wAvg)}</span><span class="iv-desc">What the interest was earned on.</span></div>
             <div class="stat-card">${help('Last payment', 'The most recent interest payment recorded in this account.')}<span class="stat-card-value">${lastPay ? fmt(lastPay.amt) : '—'}</span><span class="iv-desc">${lastPay ? 'Paid on ' + esc(lastPay.date) : 'None yet.'}</span></div>
         </div>
+        ${intChartsHtml(yr, months.slice(Math.max(0, firstActive)), box)}
         <div class="iv-sect" style="margin-top:20px">Month by month · ${yr}</div>
-        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th>Average balance</th><th>Interest paid</th><th>Rate per year</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th>Average balance</th><th>Interest paid</th><th>Rate per year</th><th>Change vs previous month</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="acct-note">A month with no interest is shown with a dash. If your bank pays interest monthly and a month is missing, add it so the rate stays accurate.</p>`;
+}
+
+
+/* ---------- INTEREST · ALL ACCOUNTS (Analytics) ----------
+   Same idea as the Interest page, but adds up every account and also shows each account on its own. */
+const INT_COLORS = ['#6d4aff', '#1ea885', '#e0932b', '#e5484d', '#2f8fe0', '#c04fd0', '#7a8699', '#b5a400'];
+function intAllCollect(yr) {
+    const out = [];
+    accounts.forEach(a => {
+        const d = withAccount(a.id, () => {
+            ensureYearDatasetsExist(yr); syncRolloverBalances(yr);
+            const ms = {};
+            for (let i = 0; i < 12; i++) { const r = interestMonth(rawMonthNames[i] + yr); if (r && r.elapsed > 0) ms[i] = { interest: r.interest, avg: r.avg, days: r.days, elapsed: r.elapsed }; }
+            const pd = interestMonth('december' + (yr - 1));
+            const prevDec = (pd && pd.elapsed > 0) ? { interest: pd.interest, avg: pd.avg, days: pd.days, elapsed: pd.elapsed } : null;
+            return { id: a.id, name: a.name, type: a.type, ms, prevDec, pays: interestPayments(yr) };
+        });
+        if (d) out.push(d);
+    });
+    return out;
+}
+function renderInterestAll() {
+    const box = document.getElementById('intall-body'), sub = document.getElementById('intall-sub');
+    if (!box) return;
+    const yr = parseInt(selectedYear, 10);
+    if (sub) sub.textContent = 'All accounts · ' + yr;
+    const all = intAllCollect(yr);
+    const A = all.filter(d => Object.values(d.ms).some(m => m.interest > 0));
+    if (!A.length) {
+        box.innerHTML = `<div class="card"><div class="empty-note">No interest recorded in any account for ${yr} yet.<br>When a bank pays you interest, add it as a credit with the category <strong>Interest</strong> (the <strong>Interest</strong> page under Savings &amp; Investing has a button for this). Then this page adds everything up and compares your accounts.</div></div>`;
+        return;
+    }
+    A.forEach((d, n) => { d.color = INT_COLORS[n % INT_COLORS.length]; });
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+        const parts = A.map(d => d.ms[i]);
+        if (!parts.some(Boolean)) continue;
+        months.push({ i, interest: parts.reduce((s, m) => s + (m ? m.interest : 0), 0), avg: parts.reduce((s, m) => s + (m ? m.avg : 0), 0), days: (parts.find(Boolean)).days, elapsed: (parts.find(Boolean)).elapsed });
+    }
+    const monthOf = i => months.find(m => m.i === i) || null;
+    const totalPrev = i => {   // the calendar month before i, all accounts
+        if (i > 0) return monthOf(i - 1);
+        const parts = A.map(d => d.prevDec).filter(Boolean);
+        return parts.length ? { interest: parts.reduce((s, m) => s + m.interest, 0), avg: parts.reduce((s, m) => s + m.avg, 0), days: parts[0].days, i: 11 } : null;
+    };
+    const acctPrev = (d, i) => i > 0 ? (d.ms[i - 1] || null) : d.prevDec;
+    const rateOf = m => (m && m.avg > 0 && m.interest > 0 && m.days) ? (m.interest / m.avg) * (365 / m.days) * 100 : null;
+    const paid = months.filter(m => m.interest > 0);
+    const cur = paid[paid.length - 1], prev = totalPrev(cur.i);
+    const total = months.reduce((s, m) => s + m.interest, 0);
+    const firstI = paid[0].i;
+    const counted = months.filter(m => m.i >= firstI);
+    const cDays = counted.reduce((s, m) => s + m.elapsed, 0);
+    const wAvg = cDays ? counted.reduce((s, m) => s + m.avg * m.elapsed, 0) / cDays : 0;
+    const cTotal = counted.reduce((s, m) => s + m.interest, 0);
+    const rate = (wAvg > 0 && cDays) ? (cTotal / wAvg) * (365 / cDays) * 100 : null;
+    const allPays = [];
+    A.forEach(d => d.pays.forEach(p => allPays.push({ ...p, acct: d })));
+    allPays.sort((a, b) => a.d - b.d);
+    const lastPay = allPays[allPays.length - 1] || null;
+    const help = (t, h) => `<span class="stat-card-title">${t}<button type="button" class="help" data-help="${esc(h)}" aria-label="What is ${esc(t)}?">?</button></span>`;
+    const dot = c => `<i class="int-sw" style="background:${c};opacity:1"></i>`;
+
+    const hero = `<p class="int-hero">Across <strong>${A.length}</strong> account${A.length === 1 ? '' : 's'} you earned <strong>${fmt(total)}</strong> in interest in ${yr}${rate === null ? '' : `, about <strong>${rate.toFixed(2)}% a year</strong> on an average combined balance of <strong>${fmt(wAvg)}</strong>`}.</p>
+        <div class="ov-stats">
+            <div class="stat-card">${help('Interest earned · ' + yr, 'All interest paid into every account in ' + yr + ' (lines with the category Interest that are marked Paid).')}<span class="stat-card-value text-success">${fmt(total)}</span><span class="iv-desc">All accounts together.</span></div>
+            <div class="stat-card">${help('Combined rate', 'Total interest divided by the combined average daily balance of the accounts, scaled to a full year. It starts from the first month any interest was paid.')}<span class="stat-card-value">${rate === null ? '—' : rate.toFixed(2) + '%'}</span><span class="iv-desc">Per year, all accounts.</span></div>
+            <div class="stat-card">${help('Average balance', 'The average daily balance of these accounts added together, since the first month interest was paid.')}<span class="stat-card-value">${fmt(wAvg)}</span><span class="iv-desc">What the interest was earned on.</span></div>
+            <div class="stat-card">${help('Last payment', 'The most recent interest payment in any account.')}<span class="stat-card-value">${lastPay ? fmt(lastPay.amt) : '—'}</span><span class="iv-desc">${lastPay ? esc(lastPay.acct.name) + ' · ' + esc(lastPay.date) : 'None yet.'}</span></div>
+        </div>`;
+
+    // 1) all accounts: latest month vs month before, then each account
+    const curName = INT_LONG[cur.i], prevName = INT_LONG[(cur.i + 11) % 12];
+    const pInt = prev && prev.interest > 0 ? prev.interest : (prev ? 0 : null);
+    const ch = intChange(cur.interest, pInt), cr = rateOf(cur), pr = prev ? rateOf(prev) : null;
+    const rch = (cr !== null && pr !== null) ? cr - pr : null;
+    const mx = Math.max(cur.interest, prev ? prev.interest : 0, 0.01);
+    const bar = (label, val, r, cls) => `<div class="int-cmp-row"><div class="int-cmp-lbl">${esc(label)}</div><div class="int-cmp-track"><div class="int-cmp-fill ${cls}" style="width:${Math.max(val > 0 ? 3 : 0, (val / mx) * 100).toFixed(1)}%"></div></div><div class="int-cmp-val">${val > 0 ? fmt(val) : '—'}<span>${r === null ? '' : r.toFixed(2) + '% a year'}</span></div></div>`;
+    const acctRows = A.map(d => {
+        const c = d.ms[cur.i], p = acctPrev(d, cur.i);
+        const ci = c ? c.interest : 0, pi = p ? p.interest : null;
+        const cc = (ci > 0 && pi !== null && pi > 0) ? intChange(ci, pi) : { txt: '—', cls: '' };
+        return `<tr><td>${dot(d.color)}${esc(d.name)}</td><td>${pi !== null && pi > 0 ? fmt(pi) : '—'}</td><td class="${ci > 0 ? 'text-success' : ''}">${ci > 0 ? fmt(ci) : '—'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
+    }).join('');
+    const cmp = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">${esc(curName)} compared with ${esc(prevName)} · all accounts</div>
+        ${bar(curName, cur.interest, cr, 'now')}${bar(prevName, prev ? prev.interest : 0, pr, 'before')}
+        <div class="int-cmp-sum">Change: <strong class="${ch.cls}">${esc(ch.txt)}</strong>${rch === null ? '' : ` &nbsp;·&nbsp; Yearly rate: <strong class="${rch > 0.004 ? 'text-success' : (rch < -0.004 ? 'text-danger' : '')}">${rch >= 0 ? '+' : '−'}${Math.abs(rch).toFixed(2)} points</strong>`}</div>
+        <div class="iv-sect" style="margin-top:16px">Account by account</div>
+        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Account</th><th>${esc(prevName)}</th><th>${esc(curName)}</th><th>Change</th></tr></thead><tbody>${acctRows}</tbody></table></div>
+        <p class="acct-note" style="margin:8px 0 0">Months have different numbers of days, so the yearly rate is the fairest way to compare them.</p></div>`;
+
+    // shared chart geometry
+    const W = Math.max(320, Math.min(960, Math.round((box.clientWidth || 640) - 44))), H = W < 500 ? 220 : 250;
+    const pl = 54, pr_ = 14, pt = 26, pb = 30, iw = W - pl - pr_, ih = H - pt - pb;
+    const gridFor = (maxV, yfn) => {
+        const step = mvNiceStep(maxV, 4), n = Math.ceil(maxV / step); let g = '';
+        for (let k = 0; k <= n; k++) { const v = k * step, y = yfn(v, n * step); g += `<line class="mv-grid-line" x1="${pl}" x2="${W - pr_}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="mv-axis" x="${pl - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${fmt(v).replace(/\.00$/, '')}</text>`; }
+        return { g, top: n * step };
+    };
+    const legend = `<div class="int-legend">${A.map(d => `<span>${dot(d.color)}${esc(d.name)}</span>`).join('')}</div>`;
+
+    // 2) stacked bars by account
+    const maxM = Math.max(1, ...months.map(m => m.interest));
+    const gb = gridFor(maxM, (v, top) => pt + (1 - v / top) * ih);
+    const slot = iw / 12, bw = Math.min(46, slot * 0.62);
+    let xl = '', bars = '';
+    for (let k = 0; k < 12; k++) {
+        const cx = pl + slot * k + slot / 2, m = monthOf(k);
+        if (W >= 500 || k % 2 === 0 || (m && k === cur.i)) xl += `<text class="mv-axis${k === cur.i ? ' int-axis-now' : ''}" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${SHORT_MONTHS[k]}</text>`;
+        if (!m || !(m.interest > 0)) continue;
+        let acc = 0;
+        A.forEach(d => {
+            const v = d.ms[k] ? d.ms[k].interest : 0; if (!(v > 0)) return;
+            const h = Math.max(1.5, (v / gb.top) * ih), y = pt + ih - (acc / gb.top) * ih - h; acc += v;
+            bars += `<rect class="int-seg" x="${(cx - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${d.color}"><title>${esc(d.name + ', ' + INT_LONG[k] + ' ' + yr + ': ' + fmt(v))}</title></rect>`;
+        });
+        if (W >= 560 || k === cur.i) bars += `<text class="int-val" x="${cx.toFixed(1)}" y="${(pt + ih - (m.interest / gb.top) * ih - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(m.interest))}</text>`;
+    }
+    const monthly = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Interest paid each month, by account · ${yr}</div>
+        <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Interest paid each month in ${yr}, split by account">${gb.g}${xl}${bars}</svg></div>${legend}</div>`;
+
+    // 3) running totals: one line per account + the total
+    const cum = (get) => { let r = 0; return months.map(m => { r += get(m.i); return { i: m.i, v: r }; }); };
+    const totPts = cum(i => (monthOf(i) ? monthOf(i).interest : 0));
+    const acctPts = A.map(d => ({ d, pts: cum(i => (d.ms[i] ? d.ms[i].interest : 0)) }));
+    const maxT = Math.max(1, totPts[totPts.length - 1].v);
+    const gt = gridFor(maxT, (v, top) => pt + (1 - v / top) * ih);
+    const x = i => pl + (i / 11) * iw, y2 = v => pt + (1 - v / gt.top) * ih;
+    let x2 = '';
+    for (let k = 0; k < 12; k++) if (W >= 500 || k % 2 === 0) x2 += `<text class="mv-axis" x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${SHORT_MONTHS[k]}</text>`;
+    const path = pts => pts.map((q, n) => (n ? 'L' : 'M') + x(q.i).toFixed(1) + ',' + y2(q.v).toFixed(1)).join('');
+    const area = path(totPts) + `L${x(totPts[totPts.length - 1].i).toFixed(1)},${y2(0).toFixed(1)}L${x(totPts[0].i).toFixed(1)},${y2(0).toFixed(1)}Z`;
+    const aLines = acctPts.map(o => `<path class="int-aline" d="${path(o.pts)}" stroke="${o.d.color}"><title>${esc(o.d.name)}</title></path>`).join('');
+    const tDots = totPts.map(q => `<circle class="int-tdot" cx="${x(q.i).toFixed(1)}" cy="${y2(q.v).toFixed(1)}" r="${q.i === cur.i ? 6 : 4.5}"><title>${esc('All accounts, ' + SHORT_MONTHS[q.i] + ' ' + yr + ': ' + fmt(q.v) + ' earned so far')}</title></circle>`).join('');
+    const lastT = totPts[totPts.length - 1];
+    const lbl = `<text class="iv-val" x="${Math.min(W - pr_ - 30, Math.max(pl + 30, x(lastT.i))).toFixed(1)}" y="${(y2(lastT.v) - 14).toFixed(1)}" text-anchor="middle">${esc(fmt(lastT.v))}</text>`;
+    const growth = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Total interest earned so far · ${yr}</div>
+        <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Total interest earned so far in ${yr}: ${esc(fmt(lastT.v))}">${gt.g}${x2}<path class="iv-area int-tarea" d="${area}"/>${aLines}<path class="int-tline" d="${path(totPts)}"/>${tDots}${lbl}</svg></div>
+        ${legend}<p class="acct-note" style="margin:8px 0 0">The thick white (or dark, in light mode) line is all accounts together. The thin coloured lines are each account.</p></div>`;
+
+    // 4) account-by-account table for the year
+    const rows = A.map(d => {
+        const tot = Object.values(d.ms).reduce((s, m) => s + m.interest, 0);
+        const fi = Math.min(...Object.keys(d.ms).filter(k => d.ms[k].interest > 0).map(Number));
+        const cs = Object.keys(d.ms).map(Number).filter(k => k >= fi);
+        const dd = cs.reduce((s, k) => s + d.ms[k].elapsed, 0), av = dd ? cs.reduce((s, k) => s + d.ms[k].avg * d.ms[k].elapsed, 0) / dd : 0;
+        const ct = cs.reduce((s, k) => s + d.ms[k].interest, 0), r = (av > 0 && dd) ? (ct / av) * (365 / dd) * 100 : null;
+        const share = total > 0 ? (tot / total) * 100 : 0;
+        return `<tr><td>${dot(d.color)}${esc(d.name)}</td><td class="text-success">${fmt(tot)}</td><td>${fmt(av)}</td><td>${r === null ? '—' : r.toFixed(2) + '%'}</td><td><span class="int-share"><span style="width:${share.toFixed(1)}%;background:${d.color}"></span></span> ${share.toFixed(0)}%</td></tr>`;
+    }).join('');
+    const table = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Each account · ${yr}</div>
+        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Account</th><th>Interest earned</th><th>Average balance</th><th>Rate per year</th><th>Share of total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+
+    // 5) every payment, one by one (change compared with the same account's previous payment)
+    const lastBy = {};
+    allPays.forEach(p => { p.before = lastBy[p.acct.id] === undefined ? null : lastBy[p.acct.id]; lastBy[p.acct.id] = p.amt; });
+    const maxP = Math.max(...allPays.map(p => p.amt));
+    const prow = allPays.map((p, n) => {
+        const c = intChange(p.amt, p.before);
+        return `<div class="int-pay int-pay-all"><div class="int-pay-date">${esc(p.date)}</div><div class="int-pay-acct">${dot(p.acct.color)}${esc(p.acct.name)}</div><div class="int-pay-track"><div class="int-pay-fill${n === allPays.length - 1 ? ' now' : ''}" style="width:${Math.max(3, (p.amt / maxP) * 100).toFixed(1)}%;background:${p.acct.color}"></div></div><div class="int-pay-amt">${fmt(p.amt)}</div><div class="int-pay-chg ${c.cls}">${p.before === null ? 'first payment' : esc(c.txt)}</div></div>`;
+    }).reverse().join('');
+    const pays = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Every interest payment, one by one · ${yr}</div><div class="int-pays">${prow}</div><p class="acct-note" style="margin:8px 0 0">Newest first. The change on each line is compared with the previous payment into the same account.</p></div>`;
+
+    box.innerHTML = hero + `<div class="int-charts">${cmp}${monthly}${growth}${table}${pays}</div>`;
 }
 
 /* ---------- SCHEDULES: payments you expect, with Missed / Due / Upcoming / Scheduled status ---------- */
@@ -1930,7 +2195,7 @@ function renderInterest() {
             cost: isTr ? 'Transfer Out' : (out ? (s.category || '') : ''), creditCat: out ? '' : (s.category || ''),
             type: out ? 'Fixed' : '',
             credit: out ? 0 : s.amount, debit: out ? s.amount : 0,
-            method: (out && !isTr) ? 'Debit' : 'Transfer', paid: paid ? 'Yes' : 'NO'
+            method: isTr ? 'Transfer' : (out ? 'Debit' : 'Credit'), paid: paid ? 'Yes' : 'NO'
         };
         datasets[key].data.push(tx);
         datasets[key].data.sort((a, b) => parseDateString(a.date) - parseDateString(b.date));

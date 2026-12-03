@@ -1,5 +1,5 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-03-edit-templates';
-/* HEALTH CHECK: 22 checks on your data (13 that look for real problems, 9 that point out things worth a look).
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-04-interest-all';
+/* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
 
@@ -144,6 +144,12 @@ const HC_CHECKS = [
                     const m = got[0];
                     if (hcCents(hcNum(m.t.credit)) !== hcCents(hcNum(L.t.debit))) out.push(hcAt(L, `${hcLineText(L)}: ${target.name} received ${fmt(hcNum(m.t.credit))} instead.`));
                     else if (String(m.t.date) !== String(L.t.date)) out.push(hcAt(L, `${hcLineText(L)}: ${target.name} shows it on ${m.t.date}.`));
+                    else if (txIsPaid(m.t) !== txIsPaid(L.t)) out.push(hcAt(L, `${hcLineText(L)}: marked ${txIsPaid(L.t) ? 'Paid' : 'Pending'} here, but ${txIsPaid(m.t) ? 'Paid' : 'Pending'} in ${target.name}.`));
+                }
+            });
+            c.lines.forEach(L => {
+                if (!L.rollover && !L.t.xfer && !L.t.xferFrom && hcNum(L.t.debit) > 0 && hcNorm(L.t.cost) === 'transfer out') {
+                    out.push(hcAt(L, `${hcLineText(L)}: marked as Transfer Out, but not linked to any receiving account.`));
                 }
             });
             mirrors.forEach((arr, id) => { if (!senders.has(id)) arr.forEach(M => out.push(hcAt(M, `${hcLineText(M)}: the sending line is missing.`))); });
@@ -266,6 +272,30 @@ const HC_CHECKS = [
         }
     },
 
+    {
+        id: 'subsvalid', kind: 'problem', title: 'Subscriptions and templates are valid',
+        what: 'Every subscription and recurring template has a valid amount, date, cycle and category.',
+        run(c) {
+            const out = [];
+            c.accts.forEach(A => {
+                const cats = new Set((A.d.categories || []).map(hcNorm));
+                (Array.isArray(A.d.subscriptions) ? A.d.subscriptions : []).forEach(s => {
+                    const nm = `${A.name}, subscription "${String(s.name || '').trim() || '(no name)'}"`, go = { acct: A.id, view: 'subscriptions' };
+                    if (!(Number(s.amount) > 0)) out.push({ ...go, text: `${nm}: the amount is missing or not above $0.` });
+                    if (!hcIso(s.nextDue)) out.push({ ...go, text: `${nm}: the next due date is not a real date.` });
+                    if (typeof SUB_CYCLES === 'object' && !SUB_CYCLES[s.cycle]) out.push({ ...go, text: `${nm}: unknown billing cycle "${s.cycle}".` });
+                    if (hcNorm(s.category) && !cats.has(hcNorm(s.category))) out.push({ ...go, text: `${nm}: the category "${s.category}" no longer exists.` });
+                });
+                (Array.isArray(A.d.recurringTemplates) ? A.d.recurringTemplates : []).forEach(t => {
+                    const nm = `${A.name}, recurring template "${String(t.desc || '').trim() || '(no name)'}"`, go = { acct: A.id, view: 'dashboard', fn: 'recurring' };
+                    if (!(Number(t.amount) > 0)) out.push({ ...go, text: `${nm}: the amount is missing or not above $0.` });
+                    if (hcNorm(t.category) && !cats.has(hcNorm(t.category))) out.push({ ...go, text: `${nm}: the category "${t.category}" no longer exists.` });
+                });
+            });
+            return out;
+        }
+    },
+
     /* ===== worth a look ===== */
     {
         id: 'dupes', kind: 'look', title: 'Possible duplicates',
@@ -287,6 +317,31 @@ const HC_CHECKS = [
         id: 'nocat', kind: 'look', title: 'Income with no category',
         what: 'Money coming in that has no income category, so it will not show under Wages or Interest.',
         run(c) { return c.lines.filter(L => !L.rollover && !L.t.xferFrom && hcNum(L.t.credit) > 0 && !hcNorm(L.t.creditCat)).map(L => hcAt(L, `${hcLineText(L)}: no income category.`)); }
+    },
+    {
+        id: 'nocatspend', kind: 'look', title: 'Expenses with no category',
+        what: 'Money going out that has no expense category, so it falls into Uncategorised and misses budgets.',
+        run(c) { return c.lines.filter(L => !L.rollover && !L.t.xfer && !L.t.xferFrom && hcNum(L.t.debit) > 0 && !hcNorm(L.t.cost)).map(L => hcAt(L, `${hcLineText(L)}: no expense category.`)); }
+    },
+    {
+        id: 'orphanbudgets', kind: 'look', title: 'Budgets for deleted categories',
+        what: 'Budget limits that still exist for a category that was removed from the account.',
+        run(c) {
+            const out = [], mRe = /_(january|february|march|april|may|june|july|august|september|october|november|december)\d{4}$/;
+            c.accts.forEach(A => {
+                const cats = new Set((A.d.categories || []).map(hcNorm));
+                const seen = new Set();
+                Object.entries(A.d.categoryBudgets || {}).forEach(([k, v]) => {
+                    if (!(Number(v) > 0)) return;
+                    const cat = k.replace(mRe, '');
+                    if (!cats.has(hcNorm(cat)) && !seen.has(hcNorm(cat))) {
+                        seen.add(hcNorm(cat));
+                        out.push({ acct: A.id, view: 'budgets', text: `${A.name}: a budget of ${fmt(Number(v))} is still set for deleted category "${cat}".` });
+                    }
+                });
+            });
+            return out;
+        }
     },
     {
         id: 'nointerest', kind: 'look', title: 'Savings accounts that stopped earning interest',

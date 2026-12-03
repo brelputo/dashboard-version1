@@ -73,4 +73,30 @@ ctx.datasets.january2026 = { data: [{date:'01/01/2026', debit:10, cost:'Food'}] 
 run('renderCategoryComparison()');
 assert.ok(html.includes('no saved spending data'));
 
+
+// Month vs Last Month (renderMonthlyTrendView) excludes internal transfers from category breakdown too
+let mvHtml = '';
+ctx.document.getElementById = id => {
+  if (id === 'cmp-body') return { set innerHTML(v) { html = v; }, get innerHTML() { return html; } };
+  if (id === 'mv-body') return { set innerHTML(v) { mvHtml = v; }, get innerHTML() { return mvHtml; } };
+  if (id === 'mv-title' || id === 'mv-sub') return { textContent: '' };
+  if (id === 'mv-mode') return { style: {}, querySelectorAll() { return []; } };
+  return null;
+};
+ctx.SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ctx.mvMode = 'same';
+ctx.mvSum = (arr, upTo) => { let t = 0; for (let d = 1; d <= Math.min(upTo, arr.length - 1); d++) t += arr[d]; return t; };
+ctx.mvChartState = null; ctx.mvLastWidth = 0;
+ctx.isRolloverTx = t => !!t.rollover;
+ctx.signedMoney = v => (v < 0 ? '−' : '+') + '$' + Math.abs(v).toFixed(2);
+ctx.fmtCompact = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', notation: 'compact', maximumFractionDigits: 1 });
+ctx.startOfToday = () => new Date(2026, 9, 15);
+ctx.activeMonthKey = 'october2026';
+ctx.datasets.september2026 = { data: [{ date:'05/09/2026', desc:'Groceries', cost:'Supermarket', debit:100, credit:0 }] };
+ctx.datasets.october2026 = { data: [
+  { date:'05/10/2026', desc:'Groceries', cost:'Supermarket', debit:100, credit:0 },
+  { date:'06/10/2026', desc:'To Savings', cost:'Transfer Out', debit:500, credit:0, internal:true }
+] };
+run('renderMonthlyTrendView()');
+assert.ok(!mvHtml.includes('Transfer Out'));
 console.log('PASS: previous-month comparison; matching partial periods; month-end handling; reportable spending only; historical full months; missing history message');

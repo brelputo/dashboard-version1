@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-04-interest-all';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -230,8 +230,8 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
                     <div class="budget-sub">
                         <span class="budget-limit">Limit: <strong>${fmt(r.limit)}</strong>${r.carry > 0 ? ` <span class="budget-roll">(incl. ${fmt(r.carry)} rollover)</span>` : ''}${safeDaily ? ` · <span style="color: var(--success);">${safeDaily} safe</span>` : ''}</span>
                         <span class="budget-actions">
-                            <button type="button" class="step-btn" title="Reduce limit by $10" aria-label="Reduce limit by $10" onclick="stepBudget('${esc(r.cat)}', -10)">−</button>
-                            <button type="button" class="step-btn" title="Raise limit by $10" aria-label="Raise limit by $10" onclick="stepBudget('${esc(r.cat)}', 10)">+</button>
+                            <button type="button" class="step-btn" title="Reduce limit by $10" aria-label="Reduce limit by $10" data-name="${esc(r.cat)}" onclick="stepBudget(this.dataset.name, -10)">−</button>
+                            <button type="button" class="step-btn" title="Raise limit by $10" aria-label="Raise limit by $10" data-name="${esc(r.cat)}" onclick="stepBudget(this.dataset.name, 10)">+</button>
                             <button type="button" class="btn-transfer" data-name="${esc(r.cat)}" onclick="openBudgetModal(this.dataset.name)" title="Edit budget">✏️</button>
                             <button type="button" class="btn-danger" data-name="${esc(r.cat)}" onclick="removeBudget(this.dataset.name)" title="Remove budget">✕</button>
                         </span>
@@ -262,7 +262,7 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         const inner = unbudgeted.length
             ? `<p style="margin-bottom: 4px; font-size: 0.84rem; color: var(--text-muted);">No budgets set for ${esc(currentMonthLabel())} yet. You spent the most here — click one to budget it:</p>
                <div class="budget-empty-grid">${unbudgeted.map(u => `
-                    <button type="button" class="budget-empty-item" onclick="openBudgetModal('${esc(u.c)}')">
+                    <button type="button" class="budget-empty-item" data-name="${esc(u.c)}" onclick="openBudgetModal(this.dataset.name)">
                         <div><strong>${esc(u.c)}</strong><small>${esc(fmt(u.spent))} spent this month</small></div>
                         <span style="color: var(--accent); font-weight: 700;">Set budget →</span>
                     </button>`).join('')}</div>`
@@ -409,12 +409,14 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         if (!p) return 0;
         const firstYear = parseInt(allYears[0], 10);
         const target = p.year * 12 + p.idx;
-        let accumulatedExtra = 0;
+        let accumulatedExtra = 0, started = false;
         for (let t = firstYear * 12; t < target; t++) {
             const mKey = rawMonthNames[((t % 12) + 12) % 12] + Math.floor(t / 12);
+            const mtxs = datasets[mKey] ? datasets[mKey].data || [] : [];
+            if (!started && (categoryBudgets[`${catName}_${mKey}`] !== undefined || mtxs.some(x => !isRolloverTx(x)))) started = true;
+            if (!started) continue;
             const baseLimit = getCategoryBudgetForMonth(catName, mKey);
             if (baseLimit > 0) {
-                const mtxs = datasets[mKey] ? datasets[mKey].data || [] : [];
                 const spent = centsMoney(mtxs.filter(x => x.cost === catName && isBudgetSpendTx(x, mKey)).reduce((a, x) => a + txAmountCents(x, 'debit'), 0));
                 const leftover = (baseLimit + accumulatedExtra) - spent;
                 accumulatedExtra = Math.max(0, leftover);
@@ -451,8 +453,8 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
     function updateCategoryBudget(catName, limitValue) {
         let monthlyKey = `${catName}_${activeMonthKey}`;
         if (limitValue <= 0) {
-            delete categoryBudgets[monthlyKey];
-            delete categoryBudgets[catName];
+            if (categoryBudgets[catName] > 0) categoryBudgets[monthlyKey] = 0;
+            else delete categoryBudgets[monthlyKey];
         } else {
             categoryBudgets[monthlyKey] = limitValue;
             categoryBudgets[catName] = limitValue;

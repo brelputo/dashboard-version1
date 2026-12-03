@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-04-interest-all';
 /* STARTUP: things that run once when the page opens (theme, login clock, listeners). Loaded last.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -20,8 +20,7 @@ window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-0
         if (saving) { e.preventDefault(); e.returnValue = ''; }
     });
 
-    updateLockClock();
-    setInterval(updateLockClock, 1000);
+
 
     (function loadRememberedAccount() {
         try {
@@ -41,7 +40,7 @@ window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-0
         setTimeout(() => (em.value ? document.getElementById('acct-pwd') : em).focus(), 50);
     })();
 
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAllModals(); closeSidebar(); const ap = document.getElementById('pl-account'); if (ap) ap.classList.remove('show'); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAllModals(); closeSidebar(); } });
 
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'n' && e.key !== 'N') return;

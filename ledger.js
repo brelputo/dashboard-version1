@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03-edit-templates';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-04-interest-all';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -115,13 +115,12 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
             cost: isTransfer ? 'Transfer Out' : (isExpense ? cat : ''), creditCat: isExpense ? '' : cat,
             type: isExpense ? ((!isTransfer && (document.getElementById('tm-kind') || {}).value === 'Fixed') ? 'Fixed' : 'Variable') : '',
             credit: isExpense ? 0 : amount, debit: isExpense ? amount : 0,
-            method: (isExpense && !isTransfer) ? 'Debit' : 'Transfer', paid: document.getElementById('tm-paid').checked ? 'Yes' : 'NO'
+            method: isTransfer ? 'Transfer' : (isExpense ? 'Debit' : 'Credit'), paid: document.getElementById('tm-paid').checked ? 'Yes' : 'NO'
         };
         datasets[key].data.push(tx);
         if (isTransfer) { tx.xfer = { to: destAcct.id, id: newLinkId() }; reconcileTransfers(); }
         const repeat = document.getElementById('tm-repeat').value;
         const schedMsg = repeat !== 'once' ? scheduleFromTransaction({ desc, amount, kind: isTransfer ? 'transfer' : (isExpense ? 'out' : 'in'), cat: isTransfer ? '' : cat, iso, cycle: repeat, toAccount: destAcct ? destAcct.id : '' }) : '';
-        let matchedAcct = null;
         const askAfter = (isExpense && !isTransfer);
         const again = !!(document.getElementById('tm-again') || {}).checked;
         if (!again) closeTransactionModal();
@@ -153,7 +152,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
             resetTxnModalForAnother();
             showToast(moved ? `Added to ${currentMonthLabel()} · ready for the next one` : 'Added · ready for the next one');
         } else {
-            showToast(isTransfer ? `Transfer added here and in ${destAcct.name}` : matchedAcct ? `Added here and in ${matchedAcct.name}` : (moved ? `Transaction added to ${currentMonthLabel()}` : 'Transaction added'));
+            showToast(isTransfer ? `Transfer added here and in ${destAcct.name}` : (moved ? `Transaction added to ${currentMonthLabel()}` : 'Transaction added'));
         }
     }
 
@@ -869,7 +868,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
             if (dueCls) tr.classList.add(dueCls);
             tr.innerHTML = `
                 <td class="col-sel">${isRolloverTx(tx) ? '' : `<input type="checkbox" class="row-sel" aria-label="Select this line" ${selectedTx.has(tx) ? 'checked' : ''} onclick="onRowSelect(event, ${index})">`}</td>
-                <td><input type="date" class="col-date" aria-label="Date" value="${isoDate}" onchange="updateTxDate(${index}, this.value)"></td>
+                <td><input type="date" class="col-date" aria-label="Date" value="${isoDate}" ${isRolloverTx(tx) ? 'disabled title="Opening balance date is fixed to this month"' : `onchange="updateTxDate(${index}, this.value)"`}></td>
                 <td><input type="text" class="col-desc" aria-label="Description" value="${esc(tx.desc)}" onchange="updateTxDesc(${index}, this.value)"></td>
                 <td>
                     <select class="col-cat" aria-label="Expense category" onchange="updateTx(${index}, 'cost', this.value)">
@@ -891,7 +890,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
                     </select>
                 </td>
                 <td><input type="text" inputmode="decimal" autocomplete="off" class="col-num" aria-label="Credit amount" ${isRolloverTx(tx) ? `title="${tx.manual ? 'Set by you. Clear the box to calculate it automatically again.' : 'Calculated automatically from last month. Type a number to set it yourself.'}"` : ''} ${tx.manual ? 'data-manual="1"' : ''} value="${Number(tx.credit) ? '$' + Number(tx.credit).toFixed(2) : ''}" oninput="moneyInput(this)" onchange="updateTx(${index}, 'credit', parseMoney(this.value)); moneyBlur(this)"></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" class="col-num" aria-label="Debit amount" value="${tx.debit > 0 ? '$' + Number(tx.debit).toFixed(2) : ''}" oninput="moneyInput(this)" onchange="updateTx(${index}, 'debit', parseMoney(this.value)); moneyBlur(this)"></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" class="col-num" aria-label="Debit amount" value="${tx.debit > 0 ? '$' + Number(tx.debit).toFixed(2) : ''}" ${isRolloverTx(tx) ? 'disabled title="Opening balance is edited in the Credit box"' : `oninput="moneyInput(this)" onchange="updateTx(${index}, 'debit', parseMoney(this.value)); moneyBlur(this)"`}></td>
                 <td><input type="text" class="col-method" aria-label="Payment method" value="${esc(tx.method)}" onchange="updateTx(${index}, 'method', this.value)"></td>
                 <td class="col-paid">
                     <label class="paid-toggle" title="${isYes ? 'Paid — click to mark as Pending' : 'Pending — click to mark as Paid'}">
@@ -905,7 +904,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
                         ${(isRolloverTx(tx) || tx.xferFrom || !(((parseFloat(tx.debit) || 0) > 0) || ((parseFloat(tx.credit) || 0) > 0))) ? '' : `<button class="btn-sched${findScheduleForTx(tx) ? ' linked' : ''}" onclick="openScheduleFromTx(${index})" title="${findScheduleForTx(tx) ? 'Already in Schedules - click to open it' : 'Repeat this line: add it to Schedules (weekly, monthly, yearly...)'}" aria-label="Add to Schedules">🔁</button>`}
                         ${isRolloverTx(tx) ? '' : `<button class="btn-transfer" onclick="transferToNextMonth(${index})" title="Move this line to the next month as Pending">➡️</button>`}
                         <button class="btn-copy" onclick="duplicateTransaction(${index})" title="Copy line">📋</button>
-                        <button class="btn-danger" onclick="deleteTx(${index})" title="Delete">✕</button>
+                        ${isRolloverTx(tx) ? '' : `<button class="btn-danger" onclick="deleteTx(${index})" title="Delete">✕</button>`}
                     </div>
                 </td>
             `;
@@ -1047,6 +1046,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         syncRolloverBalances();   // keep the next months' opening balances in step straight away
         calculateMetrics();
         renderTransactions();
+        scheduleSideAccounts();
         saveToSupabase();
         showToast(value.toLowerCase() === 'yes' ? 'Marked as Paid' : 'Marked as Pending');
     }
@@ -1111,6 +1111,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
 
     function updateTx(index, field, value) {
         const tx = datasets[activeMonthKey].data[index];
+        if (field === 'debit' && isRolloverTx(tx)) return;
         if ((field === 'debit' || field === 'credit') && blockMirrorEdit(tx)) return;
         const oldValue = tx[field];
         tx[field] = value;
@@ -1142,6 +1143,16 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         const ds = datasets[key];
         const tx = ds && ds.data[index];
         if (!tx) return;
+        let unlinkedSender = null;
+        if (tx.xferFrom) {
+            const linkId = tx.xferFrom.id;
+            accounts.forEach(a => {
+                const d = a.data && a.data.datasets;
+                if (d) Object.keys(d).forEach(k => ((d[k] && d[k].data) || []).forEach(t => {
+                    if (t && t.xfer && t.xfer.id === linkId) unlinkedSender = { t, xfer: { ...t.xfer } };
+                }));
+            });
+        }
         ds.data.splice(index, 1);
         if (tx.xferFrom) unlinkTransferSource(tx.xferFrom.id);
         syncRolloverBalances(selectedYear);
@@ -1151,6 +1162,10 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
             label: 'Undo',
             fn: () => {
                 if (!datasets[key]) return;
+                if (unlinkedSender) {
+                    unlinkedSender.t.xfer = unlinkedSender.xfer;
+                    declinedLinks.delete(unlinkedSender.t);
+                }
                 datasets[key].data.splice(Math.min(index, datasets[key].data.length), 0, tx);
                 syncRolloverBalances(selectedYear);
                 renderApp();
