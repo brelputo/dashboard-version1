@@ -107,7 +107,9 @@ assert.equal(run("getMonthFinancials('december2026').opening"),1000);
 assert.equal(run("getMonthFinancials('december2026').pendingExpense"),100);
 run("window._toastOpts.fn()");
 assert.equal(run("getMonthFinancials('december2026').opening"),900);
-run("datasets.october2026.data=[{date:'01/10/2026',desc:'Previous Period Balance',credit:700,debit:0,method:'Previous Balance',paid:'YES',manual:true}]; datasets.november2026.data=[{date:'01/11/2026',desc:'Previous Period Balance',credit:1000,debit:0,method:'Previous Balance',paid:'YES',manual:true},{date:'10/11/2026',desc:'Paid expense',credit:0,debit:100,paid:'YES'}]; datasets.december2026.data=[{date:'01/12/2026',desc:'Previous Period Balance',credit:900,debit:0,method:'Previous Balance',paid:'YES'}]; selectedMonthName='november'; confirm=()=>true; resetMonthData()");
+(async()=>{
+run("datasets.october2026.data=[{date:'01/10/2026',desc:'Previous Period Balance',credit:700,debit:0,method:'Previous Balance',paid:'YES',manual:true}]; datasets.november2026.data=[{date:'01/11/2026',desc:'Previous Period Balance',credit:1000,debit:0,method:'Previous Balance',paid:'YES',manual:true},{date:'10/11/2026',desc:'Paid expense',credit:0,debit:100,paid:'YES'}]; datasets.december2026.data=[{date:'01/12/2026',desc:'Previous Period Balance',credit:900,debit:0,method:'Previous Balance',paid:'YES'}]; selectedMonthName='november'; uiConfirm=async()=>true; window.__rp=resetMonthData()");
+await run('window.__rp');
 assert.equal(run("getMonthFinancials('november2026').opening"),700);
 assert.equal(run("getMonthFinancials('december2026').opening"),700);
 run("window._toastOpts.fn()");
@@ -120,3 +122,4 @@ assert.equal(run("getMonthFinancials('december2026').projectedBalance"),-142.68)
 run("syncRolloverBalances('2027')");
 assert.equal(run("getMonthFinancials('january2027').opening"),2679.07);
 console.log('PASS: financials; paid/pending; rollovers; opening-balance classification; strict dates; weekly schedules; schedule direction; linked transfer mirrors');
+})().catch(e=>{console.error(e);process.exit(1)});

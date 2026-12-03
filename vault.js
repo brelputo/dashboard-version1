@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-edit-templates';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -210,7 +210,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
             for (let i = 0; i < 100 && (saveTimer || saving); i++) {
                 if (saving) await new Promise(r => setTimeout(r, 100)); else await saveNow();
             }
-            if (document.getElementById('sp-backup').checked) exportJSON();
+            if (document.getElementById('sp-backup').checked) await exportJSON();   // wait for the backup question before anything is changed
 
             const client = supabaseClient;
             const { data, error: fetchErr } = await client.from('user_finances').select('id, encrypted_data').order('created_at', { ascending: false }).limit(1);
@@ -468,10 +468,10 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
 
     async function refreshFromCloud() {
         if (!supabaseClient || !masterKey) {
-            alert('Session expired. Please log in again.');
+            await uiAlert('Your session has expired. Please sign in again.', 'Session expired');
             return;
         }
-        if ((saveTimer || saving) && !confirm('You have changes that are still saving. Reload from the cloud anyway?')) return;
+        if ((saveTimer || saving) && !await uiConfirm('You have changes that are still saving. Reload from the cloud anyway?', { title: 'Reload from cloud', okText: 'Reload anyway' })) return;
         try {
             await reloadFromCloud();
             setSyncStatus('');
@@ -492,9 +492,9 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
             const latency = Math.round(endTime - startTime);
             if (error) throw error;
             showToast(`DB Connection Successful! (${latency}ms)`);
-            alert(`Database Connection Test Passed successfully!\nLatency: ${latency}ms`);
+            uiAlert(`Database connection test passed.\nLatency: ${latency}ms`, 'Connection OK');
         } catch (e) {
-            alert('DB Connection Test Failed: ' + e.message);
+            uiAlert('Database connection test failed: ' + e.message, 'Connection failed');
         }
     }
 
@@ -638,12 +638,14 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
                 .limit(1);
             if (fetchError) throw fetchError;
             if (data && data.length > 0 && lastSyncedCipher !== null && data[0].encrypted_data !== lastSyncedCipher) {
-                const overwrite = confirm(
+                const pick = await uiChoice(
                     'This vault was changed on another device since you last synced.\n\n' +
-                    'OK = overwrite the cloud with THIS device\'s data\n' +
-                    'Cancel = discard your recent edits here and load the cloud version'
-                );
-                if (!overwrite) {
+                    'Keep this device: replace the cloud with the data on THIS device.\n' +
+                    'Use the cloud version: throw away your recent edits here and load what is in the cloud.',
+                    [{ text: 'Use the cloud version', value: 'cloud', kind: 'secondary' }, { text: 'Keep this device', value: 'device' }],
+                    { title: 'Changed on another device', locked: true });
+                if (pick === null) { setSyncStatus('error'); return; }   // the vault was locked meanwhile: change nothing
+                if (pick === 'cloud') {
                     await reloadFromCloud();
                     showToast('Loaded the latest cloud version');
                     return;
@@ -668,8 +670,8 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
         }
     }
 
-    function exportJSON() {
-        if (!confirm('This backup file is NOT encrypted.\n\nAnyone who gets this file can read all of your finances. The Encrypted Backup is safer.\n\nPress OK to download the readable file anyway, or Cancel to stop.')) return;
+    async function exportJSON() {
+        if (!await uiConfirm('This backup file is NOT encrypted.\n\nAnyone who gets this file can read all of your finances. The Encrypted Backup is safer.\n\nDownload the readable file anyway?', { title: 'Unencrypted backup', okText: 'Download anyway', cancelText: 'Stop' })) return;
         const vaultPayload = buildVaultPayload();
         const blob = new Blob([JSON.stringify(vaultPayload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -740,9 +742,9 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-03-
                 renderApp();
                 showToast("Successfully restored from backup & synced!");
             } catch (err) {
-                alert(/^encrypted:/.test(String(err && err.message))
+                uiAlert(/^encrypted:/.test(String(err && err.message))
                     ? 'This encrypted backup could not be opened. It has to be opened with the same password it was created with.'
-                    : 'Invalid backup file format.');
+                    : 'Invalid backup file format.', 'Backup not restored');
             }
         };
         if (isZip) reader.readAsArrayBuffer(file); else reader.readAsText(file);

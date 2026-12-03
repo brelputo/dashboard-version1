@@ -1962,3 +1962,17 @@ header .header-title { min-width: 0; padding: 0 12px; }
 [data-theme="light"] header h1 { background: none; -webkit-text-fill-color: #ffffff; color: #ffffff; text-shadow: 0 1px 8px rgba(40, 20, 120, 0.35); }
 [data-theme="light"] header::before { display: none; }
 [data-theme="light"] .header-sub { color: rgba(255, 255, 255, 0.86); }
+
+/* In-page question / message window */
+.ui-dlg { max-width: 460px; }
+.ui-dlg .modal-head { margin-bottom: 12px; }
+.ui-dlg-msg { margin: 0 0 16px; font-size: 0.95rem; line-height: 1.55; color: var(--text-main); white-space: pre-line; }
+.ui-dlg .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.ui-dlg .modal-actions button { padding: 9px 16px; font-size: 0.9rem; border-radius: 10px; cursor: pointer; }
+.ui-dlg .ui-dlg-danger { background: var(--danger) !important; box-shadow: none !important; }
+.ui-dlg .ui-dlg-danger:hover { filter: brightness(1.1); }
+@media (max-width: 480px) { .ui-dlg .modal-actions button { flex: 1 1 100%; } }
+
+.ui-dlg [hidden] { display: none !important; }
+
+#rec-cancel-btn[hidden]{display:none !important}

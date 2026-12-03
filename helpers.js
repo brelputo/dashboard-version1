@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-03-edit-templates';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -16,6 +16,101 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
         try { localStorage.setItem('dashboard_fx', on ? 'on' : 'off'); } catch (_) { /* storage unavailable */ }
         showToast(on ? 'Glass effects on' : 'Glass effects off · lighter and faster');
     }
+
+
+    /* ===== In-page windows that replace the browser's own pop-up boxes (alert / confirm / prompt) ===== */
+    let uiDlgCur = null, uiDlgQueue = [], uiDlgSeq = 0, uiDlgReturnFocus = null;
+    function uiDialog(opts) {
+        return new Promise(resolve => { uiDlgQueue.push({ opts, resolve }); if (!uiDlgCur) uiDlgNext(); });
+    }
+    function uiDlgNext() {
+        const el = document.getElementById('ui-dialog');
+        const item = uiDlgQueue.shift();
+        if (!el || !item) { if (item) item.resolve(item.opts.fallback === undefined ? null : item.opts.fallback); return; }
+        const o = item.opts;
+        uiDlgCur = item;
+        uiDlgReturnFocus = document.activeElement;
+        document.getElementById('ui-dlg-title').textContent = o.title || 'Please confirm';
+        document.getElementById('ui-dlg-msg').textContent = o.message || '';
+        const field = document.getElementById('ui-dlg-field'), inp = document.getElementById('ui-dlg-input');
+        field.hidden = !o.input;
+        if (o.input) {
+            document.getElementById('ui-dlg-label').textContent = o.input.label || '';
+            inp.value = o.input.value == null ? '' : String(o.input.value);
+            inp.placeholder = o.input.placeholder || '';
+            inp.setAttribute('inputmode', o.input.inputmode || 'text');
+        }
+        const box = document.getElementById('ui-dlg-actions'); box.textContent = '';
+        (o.buttons || [{ text: 'OK', value: true, kind: 'primary' }]).forEach((b, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button'; btn.textContent = b.text; btn.dataset.value = String(b.value);
+            btn.className = b.kind === 'secondary' ? 'btn-secondary' : (b.kind === 'danger' ? 'btn ui-dlg-danger' : 'btn');
+            btn.onclick = () => uiDlgClose(b.value);
+            btn.dataset.primary = b.primary ? '1' : ''; btn.dataset.focus = b.focus ? '1' : '';
+            box.appendChild(btn);
+        });
+        const x = document.getElementById('ui-dlg-x'); x.hidden = o.dismiss === undefined;
+        el.dataset.kind = o.kind || 'confirm'; el.dataset.seq = String(++uiDlgSeq);
+        el.dataset.msg = o.message || ''; el.style.display = 'flex';
+        setTimeout(() => {
+            if (uiDlgCur !== item) return;
+            const target = o.input ? inp : (box.querySelector('[data-focus="1"]') || box.querySelector('[data-primary="1"]') || box.lastElementChild);
+            if (target) { target.focus(); if (o.input && inp.select) inp.select(); }
+        }, 30);
+    }
+    function uiDlgClose(value) {
+        const item = uiDlgCur; if (!item) return;
+        const o = item.opts;
+        if (o.input && value === true) value = document.getElementById('ui-dlg-input').value;
+        else if (o.input && value !== true) value = null;
+        uiDlgCur = null;
+        document.getElementById('ui-dialog').style.display = 'none';
+        try { if (uiDlgReturnFocus && uiDlgReturnFocus.focus && document.contains(uiDlgReturnFocus)) uiDlgReturnFocus.focus(); } catch (_) { }
+        item.resolve(value);
+        if (uiDlgQueue.length) setTimeout(uiDlgNext, 0);
+    }
+    function uiCloseAll() {   // used when the vault locks: every open question is answered with "no answer"
+        const pending = uiDlgQueue.splice(0);
+        pending.forEach(p => p.resolve(null));
+        if (uiDlgCur) { const item = uiDlgCur; uiDlgCur = null; document.getElementById('ui-dialog').style.display = 'none'; item.resolve(null); }
+    }
+    function uiAlert(message, title) {
+        return uiDialog({ kind: 'alert', title: title || 'Notice', message, buttons: [{ text: 'OK', value: true }], dismiss: true, fallback: true }).then(() => undefined);
+    }
+    function uiConfirm(message, o) {
+        o = o || {};
+        const ok = { text: o.okText || 'OK', value: true, kind: o.danger ? 'danger' : 'primary' };
+        const cancel = { text: o.cancelText || 'Cancel', value: false, kind: 'secondary' };
+        if (o.danger) cancel.focus = true;
+        return uiDialog({ kind: 'confirm', title: o.title || 'Please confirm', message, buttons: [cancel, ok], dismiss: false, fallback: false }).then(v => v === true);
+    }
+    function uiPrompt(message, o) {
+        o = o || {};
+        return uiDialog({ kind: 'prompt', title: o.title || 'Enter a value', message, input: { label: o.label || '', value: o.value, placeholder: o.placeholder, inputmode: o.inputmode },
+            buttons: [{ text: o.cancelText || 'Cancel', value: false, kind: 'secondary' }, { text: o.okText || 'OK', value: true }], dismiss: null, fallback: null });
+    }
+    /* uiChoice: several named buttons. Returns the chosen value, or null when closed without choosing (Esc, backdrop, lock). o.locked = Esc/backdrop do nothing. */
+    function uiChoice(message, buttons, o) {
+        o = o || {};
+        return uiDialog({ kind: 'choice', title: o.title || 'Choose', message, buttons, dismiss: o.locked ? undefined : null, fallback: null });
+    }
+    document.addEventListener('keydown', e => {
+        const el = document.getElementById('ui-dialog');
+        if (!uiDlgCur || !el || el.style.display === 'none') return;
+        if (e.key === 'Escape') {
+            e.preventDefault(); e.stopPropagation();
+            if (uiDlgCur.opts.dismiss !== undefined) uiDlgClose(uiDlgCur.opts.dismiss);
+        } else if (e.key === 'Enter' && uiDlgCur.opts.input && e.target && e.target.id === 'ui-dlg-input') {
+            e.preventDefault(); e.stopPropagation(); uiDlgClose(true);
+        } else if (e.key === 'Tab') {
+            const f = [...el.querySelectorAll('input:not([hidden]), button:not([hidden])')].filter(n => n.offsetParent);
+            if (!f.length) return;
+            const i = f.indexOf(document.activeElement);
+            if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+            else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+        }
+    }, true);
+    function uiBackdrop(e) { if (e.target === e.currentTarget && uiDlgCur && uiDlgCur.opts.dismiss !== undefined) uiDlgClose(uiDlgCur.opts.dismiss); }
 
     function setTheme(theme) {   // used by the Light / Dark switch on the sign-in screen
         if (theme !== 'light' && theme !== 'dark') return;

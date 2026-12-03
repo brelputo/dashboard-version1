@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03-edit-templates';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -157,7 +157,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         }
     }
 
-    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); closeScheduleModal(); closeGoalModal(); closeGoalFundModal(); try { closeSubEditModal(); } catch (_) { } }   // goal and fund windows close on Escape/backdrop too
+    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); closeScheduleModal(); closeGoalModal(); closeGoalFundModal(); try { closeSubEditModal(); } catch (_) { } try { uiCloseAll(); } catch (_) { } }   // goal and fund windows close on Escape/backdrop too
 
     function periodSummaryFor(monthKey) {
         const f = getMonthFinancials(monthKey);
@@ -712,13 +712,37 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         renderApp();
     }
 
+    let recEditIndex = -1;   // which template is being edited (-1 = adding a new one)
+    function recResetForm() {
+        recEditIndex = -1;
+        ['rec-desc', 'rec-amount', 'rec-day'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+        const c = document.getElementById('rec-cat'); if (c) c.value = '';
+        const b = document.getElementById('rec-add-btn'); if (b) b.textContent = '+ Add';
+        const x = document.getElementById('rec-cancel-btn'); if (x) x.hidden = true;
+    }
+    function editRecurringTemplate(index) {
+        const t = recurringTemplates[index]; if (!t) return;
+        recEditIndex = index;
+        document.getElementById('rec-desc').value = t.desc || '';
+        const sel = document.getElementById('rec-cat');
+        if (t.category && ![...sel.options].some(o => o.value === t.category)) sel.add(new Option(t.category, t.category));
+        sel.value = t.category || '';
+        document.getElementById('rec-amount').value = t.amount;
+        document.getElementById('rec-day').value = t.day || 1;
+        document.getElementById('rec-add-btn').textContent = 'Save changes';
+        document.getElementById('rec-cancel-btn').hidden = false;
+        document.getElementById('rec-amount').focus();
+        renderRecurringTable();
+    }
     function openRecurringModal() {
+        recResetForm();
         document.getElementById('recurring-modal').style.display = 'flex';
         document.getElementById('rec-auto').checked = autoApplyRecurring;
         populateRecurringCategoryDropdown();
         renderRecurringTable();
     }
     function closeRecurringModal() {
+        recResetForm();
         document.getElementById('recurring-modal').style.display = 'none';
     }
     function populateRecurringCategoryDropdown() {
@@ -731,18 +755,35 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         const desc = document.getElementById('rec-desc').value.trim();
         const cat = document.getElementById('rec-cat').value;
         const amount = parseFloat(document.getElementById('rec-amount').value) || 0;
-        if (!desc || amount <= 0) { alert('Please enter a description and valid amount.'); return; }
+        if (!desc || amount <= 0) { uiAlert('Please enter a description and a valid amount.', 'Check the form'); return; }
         const day = Math.min(31, Math.max(1, parseInt(document.getElementById('rec-day').value, 10) || 1));
+        if (recEditIndex >= 0 && recurringTemplates[recEditIndex]) {
+            const old = recurringTemplates[recEditIndex];
+            const sigOf = (d, a, dy) => `${String(d || '').trim().toLowerCase()}|${(parseFloat(a) || 0).toFixed(2)}|${dy}`;
+            const oldSig = sigOf(old.desc, old.amount, Math.max(parseInt(old.day, 10) || 1, 1));
+            const newSig = sigOf(desc, amount, day);
+            // Months where the old version was already added must not get a second line from the edited one.
+            const oldKey = oldSig.split('|')[0];
+            Object.keys(recurringApplied || {}).forEach(k => {
+                const arr = recurringApplied[k];
+                if (Array.isArray(arr) && arr.some(x => String(x).split('|')[0] === oldKey) && !arr.includes(newSig)) arr.push(newSig);
+            });
+            recurringTemplates[recEditIndex] = { desc, category: cat, amount, day };
+            recResetForm();
+            renderRecurringTable();
+            saveToSupabase();
+            showToast('Template updated. Lines already in your ledger are not changed.');
+            return;
+        }
         recurringTemplates.push({ desc, category: cat, amount, day });
-        document.getElementById('rec-desc').value = '';
-        document.getElementById('rec-amount').value = '';
-        document.getElementById('rec-day').value = '';
+        recResetForm();
         renderRecurringTable();
         saveToSupabase();
         showToast("Recurring template added!");
     }
 
     function deleteRecurringTemplate(index) {
+        recResetForm();
         recurringTemplates.splice(index, 1);
         renderRecurringTable();
         saveToSupabase();
@@ -754,12 +795,13 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         tbody.innerHTML = '';
         recurringTemplates.forEach((t, index) => {
             let tr = document.createElement('tr');
+            if (index === recEditIndex) tr.style.background = 'var(--accent-soft, rgba(109,74,255,.15))';
             tr.innerHTML = `
                 <td>${esc(t.desc)}</td>
                 <td>${esc(t.category || '--')}</td>
                 <td style="text-align: center;">${esc(String(t.day || 1))}</td>
                 <td class="col-num">${fmt(t.amount)}</td>
-                <td style="text-align: center;"><button class="btn-danger" onclick="deleteRecurringTemplate(${index})">✕</button></td>
+                <td style="text-align: center; white-space: nowrap;"><button class="btn-secondary" onclick="editRecurringTemplate(${index})" title="Change this template">Edit</button> <button class="btn-danger" onclick="deleteRecurringTemplate(${index})" title="Delete this template">✕</button></td>
             `;
             tbody.appendChild(tr);
         });
@@ -948,7 +990,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         if (!txToMove) return;
         if (blockMirrorEdit(txToMove)) return;   // the copy of a transfer follows its sending line; move that one instead
         if (isRolloverTx(txToMove)) {
-            alert("System rollover balance lines cannot be transferred directly.");
+            uiAlert('System rollover balance lines cannot be transferred directly.', 'Cannot transfer');
             return;
         }
         const nextKey = ovShiftKey(key, 1);
@@ -1118,8 +1160,8 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03
         });
     }
 
-    function resetMonthData() {
-        if (!confirm(`Reset all changes for ${selectedMonthName.toUpperCase()} ${selectedYear}?`)) return;
+    async function resetMonthData() {
+        if (!await uiConfirm(`Reset all changes for ${selectedMonthName.toUpperCase()} ${selectedYear}?`, { title: 'Reset month', okText: 'Reset month', danger: true })) return;
         const key = activeMonthKey;
         const backup = JSON.parse(JSON.stringify(datasets[key] || { title: monthLabelOfKey(key), data: [] }));
         const monthNum = String(rawMonthNames.indexOf(selectedMonthName) + 1).padStart(2, '0');

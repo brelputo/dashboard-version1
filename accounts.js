@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-03-edit-templates';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -185,11 +185,12 @@ function switchAccount(id) {
     showToast('Now viewing: ' + activeAccountName() + (schedAdded ? ' · ' + schedAdded + ' scheduled line' + (schedAdded === 1 ? '' : 's') + ' added as Pending' : ''));
 }
 
-function addAccount() {
-    const name = String(prompt('Name for the new account (for example: Savings, Other bank):') || '').trim();
+async function addAccount() {
+    const name = String(await uiPrompt('What would you like to call the new account? (for example: Savings, Other bank)', { title: 'New account', label: 'Account name', okText: 'Next' }) || '').trim();
     if (!name) return;
     if (accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) { showToast('You already have an account called "' + name + '"', true); return; }
-    const openStr = prompt('Opening balance of "' + name + '" today in dollars (optional, for example 1500). Leave empty to start at $0:', '');
+    const openStr = await uiPrompt('How much is in "' + name + '" today? This is optional: leave it empty to start at $0.', { title: 'Opening balance', label: 'Opening balance ($)', placeholder: '0.00', value: '', okText: 'Next', inputmode: 'decimal' });
+    if (openStr === null) return;   // Cancel stops here; nothing has been created
     const open = parseFloat(String(openStr || '').replace(/[$,\s]/g, '')) || 0;
     const data = blankAcctData();
     if (open > 0) {
@@ -197,25 +198,27 @@ function addAccount() {
         const dd = String(n.getDate()).padStart(2, '0') + '/' + String(n.getMonth() + 1).padStart(2, '0') + '/' + n.getFullYear();
         if (data.datasets[key]) data.datasets[key].data.push({ date: dd, desc: 'Opening balance', cost: '', creditCat: 'Other Credits', type: '', credit: open, debit: 0, method: 'Transfer', paid: 'Yes' });
     }
+    const isSav = await uiChoice('What kind of account is "' + name + '"?\n\nEveryday: the normal dashboard.\nSavings & Investing: opens on the Investments page, the Dashboard shows savings figures, and Budgets and Forecast are tucked away.',
+        [{ text: 'Everyday', value: false, kind: 'secondary' }, { text: 'Savings & Investing', value: true }], { title: 'Account type' });
+    if (isSav === null) return;   // closed without choosing: nothing has been created
     captureActiveAccount();
-    const isSav = confirm('Is "' + name + '" a Savings & Investing account?\n\nOK = Savings & Investing (opens on the Investments page, the Dashboard shows savings figures, and Budgets/Forecast are tucked away)\nCancel = Everyday account (the normal dashboard)');
     const acct = { id: acctNewId(), name, type: isSav ? 'savings' : 'everyday', data };
     accounts.push(acct);
     switchAccount(acct.id);
 }
-function renameAccount(id) {
+async function renameAccount(id) {
     const a = accounts.find(x => x.id === id); if (!a) return;
-    const name = String(prompt('New name for this account:', a.name) || '').trim();
+    const name = String(await uiPrompt('Type the new name for this account.', { title: 'Rename account', label: 'Account name', value: a.name, okText: 'Rename' }) || '').trim();
     if (!name || name === a.name) return;
     if (accounts.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { showToast('That name is already used', true); return; }
     a.name = name;
     saveToSupabase(); updateAccountUi(); renderApp();
     showToast('Renamed to ' + name);
 }
-function deleteAccount(id) {
+async function deleteAccount(id) {
     const a = accounts.find(x => x.id === id); if (!a) return;
     if (accounts.length < 2) { showToast('You need at least one account', true); return; }
-    if (!confirm('Delete the account "' + a.name + '" and ALL of its transactions, budgets and goals?\n\nThis cannot be undone. (Tip: download an Encrypted Backup first from the Options menu.)')) return;
+    if (!await uiConfirm('Delete the account "' + a.name + '" and ALL of its transactions, budgets and goals?\n\nThis cannot be undone. (Tip: download an Encrypted Backup first from the Options menu.)', { title: 'Delete account', okText: 'Delete account', danger: true })) return;
     captureActiveAccount();
     const wasActive = id === activeAccountId;
     accounts = accounts.filter(x => x.id !== id);

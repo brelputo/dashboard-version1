@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-03-edit-templates';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -444,9 +444,9 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         `;
     }
 
-    function deleteGoal(id) {
+    async function deleteGoal(id) {
         const g = savingsGoals.find(x => x.id === id);
-        if (!g || !confirm(`Delete goal "${g.name}"?`)) return;
+        if (!g || !await uiConfirm(`Delete goal "${g.name}"?`, { title: 'Delete goal', okText: 'Delete', danger: true })) return;
         savingsGoals = savingsGoals.filter(x => x.id !== id);
         renderGoals();
         saveToSupabase();
@@ -951,9 +951,9 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         openSubEditModal(id);
     }
 
-    function deleteSubscription(id) {
+    async function deleteSubscription(id) {
         const s = subscriptions.find(x => x.id === id);
-        if (!s || !confirm(`Stop tracking "${s.name}"?`)) return;
+        if (!s || !await uiConfirm(`Stop tracking "${s.name}"?`, { title: 'Stop tracking', okText: 'Stop tracking', danger: true })) return;
         subscriptions = subscriptions.filter(x => x.id !== id);
         renderSubscriptions();
         saveToSupabase();
@@ -2028,9 +2028,9 @@ function renderInterest() {
         saveToSupabase();
         showToast(s.active ? `"${s.name}" resumed` : `"${s.name}" paused`);
     }
-    function deleteSchedule(id) {
+    async function deleteSchedule(id) {
         const s = schedules.find(x => x.id === id);
-        if (!s || !confirm(`Delete the schedule "${s.name}"?\n\nTransactions it already added stay in your ledger.`)) return;
+        if (!s || !await uiConfirm(`Delete the schedule "${s.name}"?\n\nTransactions it already added stay in your ledger.`, { title: 'Delete schedule', okText: 'Delete', danger: true })) return;
         schedules = schedules.filter(x => x.id !== id);
         renderApp();
         saveToSupabase();

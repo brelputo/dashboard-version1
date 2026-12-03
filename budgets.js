@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-03-proton-look';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-03-edit-templates';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -350,8 +350,8 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         renderCategoryManagement();
     }
 
-    function removeBudget(cat) {
-        if (!confirm(`Remove the budget for "${cat}"?`)) return;
+    async function removeBudget(cat) {
+        if (!await uiConfirm(`Remove the budget for "${cat}"?`, { title: 'Remove budget', okText: 'Remove' })) return;
         updateCategoryBudget(cat, 0);
         renderCategoryManagement();
         showToast(`Budget removed for ${cat}`);
@@ -469,14 +469,14 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         if (!val) return;
         if (activeCreationType === 'expense') {
             if (categories.map(c => c.toLowerCase()).includes(val.toLowerCase())) {
-                alert('This expense category already exists.');
+                uiAlert('This expense category already exists.', 'Already there');
                 return;
             }
             categories.push(val);
             showToast(`Expense category "${val}" added!`);
         } else {
             if (creditCategories.map(c => c.toLowerCase()).includes(val.toLowerCase())) {
-                alert('This credit category already exists.');
+                uiAlert('This credit category already exists.', 'Already there');
                 return;
             }
             creditCategories.push(val);
@@ -487,13 +487,13 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         saveToSupabase();
     }
 
-    function renameCategory(oldName, type) {
-        const newName = prompt(`Enter new name for ${type.toLowerCase()} category "${oldName}":`, oldName);
+    async function renameCategory(oldName, type) {
+        const newName = await uiPrompt(`Type the new name for the ${type.toLowerCase()} category "${oldName}".`, { title: 'Rename category', label: 'Category name', value: oldName, okText: 'Rename' });
         if (!newName || newName.trim() === '' || newName === oldName) return;
         const trimmed = newName.trim();
         if (type === 'Expense') {
             if (categories.some(c => c !== oldName && c.toLowerCase() === trimmed.toLowerCase())) {
-                alert('An expense category with this name already exists.');
+                await uiAlert('An expense category with this name already exists.', 'Already there');
                 return;
             }
             const idx = categories.indexOf(oldName);
@@ -518,7 +518,7 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
             });
         } else {
             if (creditCategories.some(c => c !== oldName && c.toLowerCase() === trimmed.toLowerCase())) {
-                alert('A credit category with this name already exists.');
+                await uiAlert('A credit category with this name already exists.', 'Already there');
                 return;
             }
             const idx = creditCategories.indexOf(oldName);
@@ -534,8 +534,8 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         showToast(`Renamed to "${trimmed}" successfully!`);
     }
 
-    function deleteCategory(catName, type) {
-        if (!confirm(`Are you sure you want to delete ${type.toLowerCase()} category "${catName}"?`)) return;
+    async function deleteCategory(catName, type) {
+        if (!await uiConfirm(`Are you sure you want to delete the ${type.toLowerCase()} category "${catName}"?`, { title: 'Delete category', okText: 'Delete', danger: true })) return;
         if (type === 'Expense') {
             categories = categories.filter(c => c !== catName);
             Object.keys(categoryBudgets).forEach(bKey => {
