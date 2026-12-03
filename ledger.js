@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-02-transfer-match';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-03-proton-look';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -157,7 +157,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-02
         }
     }
 
-    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); closeScheduleModal(); }
+    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); closeScheduleModal(); closeGoalModal(); closeGoalFundModal(); try { closeSubEditModal(); } catch (_) { } }   // goal and fund windows close on Escape/backdrop too
 
     function periodSummaryFor(monthKey) {
         const f = getMonthFinancials(monthKey);

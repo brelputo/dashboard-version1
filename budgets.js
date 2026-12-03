@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-02-transfer-match';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-03-proton-look';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -435,7 +435,7 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
             let tr = document.createElement('tr');
             tr.innerHTML = `
                 <td style="font-weight: 500;">${esc(item.name)}</td>
-                <td style="text-align: center;"><span class="pill" style="padding: 2px 4px; font-size: 0.6rem; background: ${isExpense ? 'rgba(37,99,235,0.15)' : 'rgba(16,185,129,0.15)'}; color: ${isExpense ? '#60a5fa' : '#34d399'}; border-color: ${isExpense ? 'rgba(37,99,235,0.3)' : 'rgba(16,185,129,0.3)'};">${item.type}</span></td>
+                <td style="text-align: center;"><span class="pill" style="padding: 2px 4px; font-size: 0.6rem; background: ${isExpense ? 'rgba(109,74,255,0.15)' : 'rgba(16,185,129,0.15)'}; color: ${isExpense ? '#8a6eff' : '#34d399'}; border-color: ${isExpense ? 'rgba(109,74,255,0.3)' : 'rgba(16,185,129,0.3)'};">${item.type}</span></td>
                 <td>${isExpense ? `<input type="number" step="10" placeholder="No limit" value="${limitVal > 0 ? Number(limitVal).toFixed(2) : ''}" data-name="${esc(item.name)}" onchange="updateCategoryBudget(this.dataset.name, parseFloat(this.value)||0)" style="height: 28px; padding: 2px 4px; font-size: 0.75rem;">` : '<span style="color:var(--text-muted); font-size:0.7rem; text-align:right; display:block;">N/A</span>'}</td>
                 <td style="text-align: right; padding-right: 8px;">
                     <div class="btn-action-row" style="justify-content: flex-end;">
