@@ -128,12 +128,14 @@ assert.equal(run("datasets.november2026.data[0].method"), 'Credit');
 assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"), true);
 run("datasets.november2026.data[0].method='Transfer'");
 assert.equal(run("ledgerHasScheduleOccurrence(schedules[0], parseIso('2026-11-27'))"), true);
-// Rollover carryover skips empty months before first activity, and per-month budget removal preserves default
+// Rollover carryover skips empty months before first activity, and removing a budget keeps earlier months
 run("enableBudgetRollover=true; categoryBudgets={Food:200}; datasets.january2026.data=[]; datasets.february2026.data=[]; datasets.march2026.data=[{date:'05/03/2026',desc:'Lunch',cost:'Food',debit:50,credit:0,paid:'YES'}]; activeMonthKey='april2026'");
 assert.equal(run("getCategoryRolloverCarryover('Food','april2026')"), 150);
 run("calculateMetrics=()=>{}; updateCategoryBudget('Food', 0)");
 assert.equal(run("getCategoryBudgetForMonth('Food','april2026')"), 0);
-assert.equal(run("getCategoryBudgetForMonth('Food','may2026')"), 200);
+assert.equal(run("getCategoryBudgetForMonth('Food','may2026')"), 0);      // removing a budget applies from this month onward
+assert.equal(run("getCategoryBudgetForMonth('Food','march2026')"), 200);  // earlier months keep the limit they had
+assert.equal(run("getCategoryBudgetForMonth('Food','february2026')"), 200);
 // Deleting a receiving transfer mirror line and clicking Undo restores both the mirror and the sender link
 run("accounts=[{id:'main',name:'Main',type:'everyday',data:cleanAcctData({})},{id:'sav',name:'Savings',type:'savings',data:cleanAcctData({})}]; activeAccountId='main'; setAcctState(accounts[0].data); datasets.november2026={title:'November 2026',data:[{date:'10/11/2026',desc:'To Sav',cost:'Transfer Out',debit:300,credit:0,method:'Transfer',paid:'YES',xfer:{to:'sav',id:'lnk1'}}]}; reconcileTransfers(); applyAccount('sav'); activeMonthKey='november2026'; deleteTx(datasets.november2026.data.findIndex(t=>t.xferFrom));");
 assert.equal(run("accounts.find(a=>a.id==='main').data.datasets.november2026.data[0].xfer"), undefined);

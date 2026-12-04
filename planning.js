@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-04-interest-all';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-04-reviewed';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -577,7 +577,7 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
                 // A transfer schedule can only be satisfied by an explicitly linked transfer
                 // to its exact destination. Legacy/unlinked transfer-looking rows are ambiguous
                 // and must never suppress a scheduled transfer.
-                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.cost || '').trim().toLowerCase() === 'transfer out' || (sc.kind === 'out' && String(t.method || '').trim().toLowerCase() === 'transfer');
+                const tIsTr = !!(t.xfer && t.xfer.to) || String(t.cost || '').trim().toLowerCase() === 'transfer out';   // the Method text is free typing ("Transfer" often just means paid by bank transfer), so it is not used to tell real transfers apart
                 if (sc.kind === 'transfer') {
                     if (!sc.toAccount || !t.xfer || t.xfer.to !== sc.toAccount) return false;
                 } else if (tIsTr || t.xfer || t.xferFrom) return false;
@@ -1747,8 +1747,9 @@ function renderInterest() {
     const firstInt = months.findIndex(r => r.interest > 0);
     const counted = firstInt < 0 ? [] : months.slice(firstInt);
     const total = months.reduce((s, r) => s + r.interest, 0);
-    const days = counted.reduce((s, r) => s + r.elapsed, 0);
-    const wAvg = days ? counted.reduce((s, r) => s + r.avg * r.elapsed, 0) / days : 0;
+    const effDays = r => (r.interest > 0 ? r.days : r.elapsed);
+    const days = counted.reduce((s, r) => s + effDays(r), 0);
+    const wAvg = days ? counted.reduce((s, r) => s + r.avg * effDays(r), 0) / days : 0;
     const cTotal = counted.reduce((s, r) => s + r.interest, 0);
     const rate = (wAvg > 0 && days) ? (cTotal / wAvg) * (365 / days) * 100 : null;
     const lastPay = months.map(r => r.last).filter(Boolean).sort((a, b) => parseDateString(b.date) - parseDateString(a.date))[0] || null;
@@ -1761,8 +1762,9 @@ function renderInterest() {
     const firstActive = months.findIndex(r => r.avg > 0 || r.interest > 0);
     const rows = months.slice(Math.max(0, firstActive)).map(r => {
         const mr = (r.avg > 0 && r.interest > 0) ? (r.interest / r.avg) * (365 / r.days) * 100 : null;
+        const mm = (r.avg > 0 && r.interest > 0) ? (r.interest / r.avg) * 100 : null;
         const pm = intPrevMonth(r, yr), cc = (r.interest > 0 && pm && pm.interest > 0) ? intChange(r.interest, pm.interest) : { txt: '—', cls: '' };
-        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
+        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mm === null ? '—' : mm.toFixed(2) + '%'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
     }).join('');
     box.innerHTML = `
         <p class="int-hero">You earned <strong>${fmt(total)}</strong> in interest in ${yr}${rate === null ? '' : `, which works out to about <strong>${rate.toFixed(2)}% a year</strong> on an average balance of <strong>${fmt(wAvg)}</strong>`}.</p>
@@ -1774,7 +1776,7 @@ function renderInterest() {
         </div>
         ${intChartsHtml(yr, months.slice(Math.max(0, firstActive)), box)}
         <div class="iv-sect" style="margin-top:20px">Month by month · ${yr}</div>
-        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th>Average balance</th><th>Interest paid</th><th>Rate per year</th><th>Change vs previous month</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th>Average balance</th><th>Interest paid</th><th>Rate per month</th><th>Rate per year</th><th>Change vs previous month</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="acct-note">A month with no interest is shown with a dash. If your bank pays interest monthly and a month is missing, add it so the rate stays accurate.</p>`;
 }
 
@@ -1796,6 +1798,10 @@ function intAllCollect(yr) {
         if (d) out.push(d);
     });
     return out;
+}
+function openAccountInterest(id) {
+    switchAccount(id);
+    showView('interest');
 }
 function renderInterestAll() {
     const box = document.getElementById('intall-body'), sub = document.getElementById('intall-sub');
@@ -1828,8 +1834,9 @@ function renderInterestAll() {
     const total = months.reduce((s, m) => s + m.interest, 0);
     const firstI = paid[0].i;
     const counted = months.filter(m => m.i >= firstI);
-    const cDays = counted.reduce((s, m) => s + m.elapsed, 0);
-    const wAvg = cDays ? counted.reduce((s, m) => s + m.avg * m.elapsed, 0) / cDays : 0;
+    const effM = m => (m.interest > 0 ? m.days : m.elapsed);
+    const cDays = counted.reduce((s, m) => s + effM(m), 0);
+    const wAvg = cDays ? counted.reduce((s, m) => s + m.avg * effM(m), 0) / cDays : 0;
     const cTotal = counted.reduce((s, m) => s + m.interest, 0);
     const rate = (wAvg > 0 && cDays) ? (cTotal / wAvg) * (365 / cDays) * 100 : null;
     const allPays = [];
@@ -1858,7 +1865,7 @@ function renderInterestAll() {
         const c = d.ms[cur.i], p = acctPrev(d, cur.i);
         const ci = c ? c.interest : 0, pi = p ? p.interest : null;
         const cc = (ci > 0 && pi !== null && pi > 0) ? intChange(ci, pi) : { txt: '—', cls: '' };
-        return `<tr><td>${dot(d.color)}${esc(d.name)}</td><td>${pi !== null && pi > 0 ? fmt(pi) : '—'}</td><td class="${ci > 0 ? 'text-success' : ''}">${ci > 0 ? fmt(ci) : '—'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
+        return `<tr><td>${dot(d.color)}<button type="button" class="cat-link" data-acct="${esc(d.id)}" onclick="openAccountInterest(this.dataset.acct)" title="Open ${esc(d.name)}">${esc(d.name)}</button></td><td>${pi !== null && pi > 0 ? fmt(pi) : '—'}</td><td class="${ci > 0 ? 'text-success' : ''}">${ci > 0 ? fmt(ci) : '—'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
     }).join('');
     const cmp = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">${esc(curName)} compared with ${esc(prevName)} · all accounts</div>
         ${bar(curName, cur.interest, cr, 'now')}${bar(prevName, prev ? prev.interest : 0, pr, 'before')}
@@ -1921,13 +1928,15 @@ function renderInterestAll() {
         const tot = Object.values(d.ms).reduce((s, m) => s + m.interest, 0);
         const fi = Math.min(...Object.keys(d.ms).filter(k => d.ms[k].interest > 0).map(Number));
         const cs = Object.keys(d.ms).map(Number).filter(k => k >= fi);
-        const dd = cs.reduce((s, k) => s + d.ms[k].elapsed, 0), av = dd ? cs.reduce((s, k) => s + d.ms[k].avg * d.ms[k].elapsed, 0) / dd : 0;
+        const effK = k => (d.ms[k].interest > 0 ? d.ms[k].days : d.ms[k].elapsed);
+        const dd = cs.reduce((s, k) => s + effK(k), 0), av = dd ? cs.reduce((s, k) => s + d.ms[k].avg * effK(k), 0) / dd : 0;
         const ct = cs.reduce((s, k) => s + d.ms[k].interest, 0), r = (av > 0 && dd) ? (ct / av) * (365 / dd) * 100 : null;
+        const rm = r !== null ? r / 12 : null;
         const share = total > 0 ? (tot / total) * 100 : 0;
-        return `<tr><td>${dot(d.color)}${esc(d.name)}</td><td class="text-success">${fmt(tot)}</td><td>${fmt(av)}</td><td>${r === null ? '—' : r.toFixed(2) + '%'}</td><td><span class="int-share"><span style="width:${share.toFixed(1)}%;background:${d.color}"></span></span> ${share.toFixed(0)}%</td></tr>`;
+        return `<tr><td>${dot(d.color)}<button type="button" class="cat-link" data-acct="${esc(d.id)}" onclick="openAccountInterest(this.dataset.acct)" title="Open ${esc(d.name)}">${esc(d.name)}</button></td><td class="text-success">${fmt(tot)}</td><td>${fmt(av)}</td><td>${rm === null ? '—' : rm.toFixed(2) + '%'}</td><td>${r === null ? '—' : r.toFixed(2) + '%'}</td><td><span class="int-share"><span style="width:${share.toFixed(1)}%;background:${d.color}"></span></span> ${share.toFixed(0)}%</td></tr>`;
     }).join('');
     const table = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Each account · ${yr}</div>
-        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Account</th><th>Interest earned</th><th>Average balance</th><th>Rate per year</th><th>Share of total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+        <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Account</th><th>Interest earned</th><th>Average balance</th><th>Rate per month</th><th>Rate per year</th><th>Share of total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 
     // 5) every payment, one by one (change compared with the same account's previous payment)
     const lastBy = {};

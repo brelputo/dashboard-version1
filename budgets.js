@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-04-interest-all';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-04-reviewed';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -453,8 +453,18 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
     function updateCategoryBudget(catName, limitValue) {
         let monthlyKey = `${catName}_${activeMonthKey}`;
         if (limitValue <= 0) {
-            if (categoryBudgets[catName] > 0) categoryBudgets[monthlyKey] = 0;
-            else delete categoryBudgets[monthlyKey];
+            // Removing a budget takes effect from this month onward. Earlier months keep the limit they had:
+            // each earlier month that was using the shared default gets its own copy before the default is dropped.
+            const def = categoryBudgets[catName];
+            if (def > 0) {
+                const here = ovParseKey(activeMonthKey);
+                if (here) Object.keys(datasets).forEach(k => {
+                    const p = ovParseKey(k);
+                    if (p && p.year * 12 + p.idx < here.year * 12 + here.idx && categoryBudgets[`${catName}_${k}`] === undefined) categoryBudgets[`${catName}_${k}`] = def;
+                });
+                delete categoryBudgets[catName];
+            }
+            delete categoryBudgets[monthlyKey];
         } else {
             categoryBudgets[monthlyKey] = limitValue;
             categoryBudgets[catName] = limitValue;

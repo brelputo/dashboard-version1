@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-04-interest-all`
+Build: `2026-12-04-reviewed`
 
 ## Fixes included
 
