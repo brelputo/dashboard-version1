@@ -1382,6 +1382,7 @@ html.fx-off .dropdown-content { background: var(--surface) !important; }
         .btn-paid.is-paid { background-color: rgba(16, 185, 129, 0.2); color: #38c7a3; border-color: rgba(16, 185, 129, 0.4); }
         .all-months { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
         .all-months input { width: 16px; height: 16px; accent-color: var(--accent); }
+        .toolbar-select { height: 36px; width: auto; min-width: 130px; max-width: 175px; padding: 0 10px; font-size: 0.82rem; border-radius: 10px; }
         .toolbar-actions { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .global-results { margin: 0 0 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--table-th-bg); overflow: hidden; backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); }
         .gr-head { padding: 10px 14px; font-size: 0.78rem; color: var(--text-muted); border-bottom: 1px solid var(--border-soft); }

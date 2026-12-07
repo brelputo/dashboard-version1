@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-cat-trend';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -67,7 +67,8 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-
     let forecastDays = 30;
     let subCandidates = [];
     let currentFilter = 'all';
-    let ledgerCat = ''; // exact expense category chosen by clicking a row in Cost Breakdown ('' = show all)
+    let ledgerCat = ''; // exact expense category chosen by clicking a row in Cost Breakdown or toolbar filter ('' = show all)
+    let ledgerMethod = ''; // exact payment method chosen in the Transactions toolbar filter ('' = show all)
     let budgetSort = 'risk';
 
     function createDefaultDatasetForYear(yr) {
@@ -140,6 +141,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-
         transactions:  { pane: 'transactions-view',  month: true },
         budgets:       { pane: 'budgets-view',       month: true },
         trend:         { pane: 'monthly-trend-view', month: true },
+        cattrend:      { pane: 'cattrend-view',      month: true },
         annual:        { pane: 'annual-view',        month: false },
         goals:         { pane: 'goals-view',         month: false },
         subscriptions: { pane: 'subs-view',          month: false },
@@ -189,5 +191,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-
     let lastSaveOkMs = 0;   // when the last cloud save worked (shown on the Health check)
 
     let mvMode = 'same';
+    let ctCat = '';
+    let ctMonths = 6;
     const mvSum = (arr, upTo) => { let t = 0; for (let d = 1; d <= Math.min(upTo, arr.length - 1); d++) t += arr[d]; return t; };
     let mvChartState = null, mvLastWidth = 0;

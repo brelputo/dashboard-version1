@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-cat-trend';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -495,10 +495,10 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
                 ${buildGoalMiniChartHtml(g)}
                 <div class="goal-meta">${chip}<span>${esc(deadlineText)}</span></div>
                 <div class="goal-actions">
-                    <button class="btn" style="padding: 5px 10px; font-size: 0.75rem;" onclick="openGoalFundModal('${g.id}', 'add')">+ Add funds</button>
-                    <button class="btn-secondary" style="padding: 5px 10px; font-size: 0.75rem;" onclick="openGoalFundModal('${g.id}', 'withdraw')" title="Withdraw funds">− Withdraw</button>
-                    <button class="btn-secondary" onclick="openGoalModal('${g.id}')" title="Edit goal">✏️ Edit</button>
-                    <button class="btn-danger" onclick="deleteGoal('${g.id}')" title="Delete goal">✕</button>
+                    <button class="btn" style="padding: 5px 10px; font-size: 0.75rem;" data-id="${esc(g.id)}" onclick="openGoalFundModal(this.dataset.id, 'add')">+ Add funds</button>
+                    <button class="btn-secondary" style="padding: 5px 10px; font-size: 0.75rem;" data-id="${esc(g.id)}" onclick="openGoalFundModal(this.dataset.id, 'withdraw')" title="Withdraw funds">− Withdraw</button>
+                    <button class="btn-secondary" data-id="${esc(g.id)}" onclick="openGoalModal(this.dataset.id)" title="Edit goal">✏️ Edit</button>
+                    <button class="btn-danger" data-id="${esc(g.id)}" onclick="deleteGoal(this.dataset.id)" title="Delete goal">✕</button>
                 </div>
             `;
             list.appendChild(card);
@@ -1001,8 +1001,8 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
                                 <span class="st-track"><span class="st-knob"></span></span>
                                 <span class="st-label">${s.active ? 'Active' : 'Paused'}</span>
                             </label>
-                            <button class="btn-copy" onclick="editSubscriptionAmount('${s.id}')" title="Edit name, amount, cycle, next due">✏️</button>
-                            <button class="btn-danger" onclick="deleteSubscription('${s.id}')" title="Stop tracking">✕</button>
+                            <button class="btn-copy" data-id="${esc(s.id)}" onclick="editSubscriptionAmount(this.dataset.id)" title="Edit name, amount, cycle, next due">✏️</button>
+                            <button class="btn-danger" data-id="${esc(s.id)}" onclick="deleteSubscription(this.dataset.id)" title="Stop tracking">✕</button>
                         </div>
                     </td>
                 </tr>`).join('');
@@ -2093,7 +2093,7 @@ function renderInterestAll() {
                 <td><span class="sch-badge ${st.key}">${st.key === 'missed' ? '⛔ ' : st.key === 'due' ? '⚠ ' : ''}${st.label}</span></td>
                 <td class="col-num ${sign}">${fmt(s.amount)}</td>
                 <td style="text-align:center;">${s.cycle && s.cycle !== 'once' ? '<span class="sched-tick" title="' + esc(SCHED_CYCLES[s.cycle] || '') + '">✓</span>' : ''}</td>
-                <td class="col-action"><button type="button" class="sched-more" aria-label="More" onclick="openSchedMenu('${s.id}', this)">⋯</button></td>
+                <td class="col-action"><button type="button" class="sched-more" aria-label="More" data-id="${esc(s.id)}" onclick="openSchedMenu(this.dataset.id, this)">⋯</button></td>
             </tr>`;
         }).join('');
     }

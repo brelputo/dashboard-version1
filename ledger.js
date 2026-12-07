@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07-cat-trend';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -797,14 +797,24 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
     // Click a category in Cost Breakdown: jump to Transactions showing only that category (this month)
     function openCategoryInLedger(cat) {
         ledgerCat = cat;
+        ledgerMethod = '';
         currentFilter = 'all';
         document.querySelectorAll('.filter-pills .pill').forEach((p, i) => p.classList.toggle('active', i === 0));
         const s = document.getElementById('search-input'); if (s) s.value = '';
         const all = document.getElementById('search-all'); if (all) all.checked = false;
         showView('transactions');
     }
+    function setCategoryFilter(cat) {
+        ledgerCat = cat || '';
+        renderTransactions();
+    }
+    function setMethodFilter(method) {
+        ledgerMethod = method || '';
+        renderTransactions();
+    }
     function clearCategoryFilter() {
         ledgerCat = '';
+        ledgerMethod = '';
         renderApp();
     }
 
@@ -944,6 +954,19 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
         const searchTerm = (searchAllBox && searchAllBox.checked) ? '' : (searchInput ? searchInput.value.toLowerCase() : '');
         const sortedCats = [...categories].sort();
         const sortedCredits = [...creditCategories].sort();
+        const catSel = document.getElementById('filter-cat');
+        if (catSel) {
+            const opts = ledgerCat && !sortedCats.includes(ledgerCat) ? [...sortedCats, ledgerCat].sort() : sortedCats;
+            catSel.innerHTML = '<option value="">All categories</option>' + opts.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+            catSel.value = ledgerCat || '';
+        }
+        const methSel = document.getElementById('filter-method');
+        if (methSel) {
+            const methods = [...new Set(transactions.filter(t => !isRolloverTx(t) && String(t.method || '').trim()).map(t => String(t.method).trim()))].sort();
+            if (ledgerMethod && !methods.includes(ledgerMethod)) methods.push(ledgerMethod);
+            methSel.innerHTML = '<option value="">All methods</option>' + methods.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+            methSel.value = ledgerMethod || '';
+        }
         const dueToday = startOfToday();
         const dueEnd = addDays(dueToday, dueWindowDays);
         visibleSel = [];
@@ -958,6 +981,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
                 return;
             }
             if (ledgerCat && String(tx.cost || '') !== ledgerCat) return;
+            if (ledgerMethod && String(tx.method || '').trim() !== ledgerMethod) return;
             if (currentFilter === 'cleared' && String(tx.paid || 'NO').toLowerCase() !== 'yes') return;
             if (currentFilter === 'pending' && String(tx.paid || 'NO').toUpperCase() !== 'NO') return;
             if (currentFilter === 'credits' && cVal <= 0) return;
@@ -1028,17 +1052,22 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
         let totalCreditSum = 0, totalDebitSum = 0;
         datasets[activeMonthKey].data.forEach(t => {
             if (ledgerCat && String(t.cost || '') !== ledgerCat) return;
+            if (ledgerMethod && String(t.method || '').trim() !== ledgerMethod) return;
             totalCreditSum += parseFloat(t.credit) || 0;
             totalDebitSum += parseFloat(t.debit) || 0;
         });
         const chip = document.getElementById('cat-chip');
+        const filterParts = [];
+        if (ledgerCat) filterParts.push('Category: ' + ledgerCat);
+        if (ledgerMethod) filterParts.push('Method: ' + ledgerMethod);
         if (chip) {
-            chip.style.display = ledgerCat ? '' : 'none';
-            chip.textContent = ledgerCat ? 'Category: ' + ledgerCat + '  ✕' : '';
+            chip.style.display = filterParts.length ? '' : 'none';
+            chip.textContent = filterParts.length ? filterParts.join(' · ') + '  ✕' : '';
         }
+        const footLabel = [ledgerCat, ledgerMethod].filter(Boolean).join(' · ');
         tfoot.innerHTML = `
             <tr>
-                <td colspan="6" style="text-align: right; font-weight: 700; color: var(--text-muted);">${ledgerCat ? esc(ledgerCat) + ' Totals:' : 'Ledger Totals:'}</td>
+                <td colspan="6" style="text-align: right; font-weight: 700; color: var(--text-muted);">${footLabel ? esc(footLabel) + ' Totals:' : 'Ledger Totals:'}</td>
                 <td class="col-num text-success">${fmt(totalCreditSum)}</td>
                 <td class="col-num text-danger">${fmt(totalDebitSum)}</td>
                 <td colspan="3" style="text-align: right; padding-right: 8px;">

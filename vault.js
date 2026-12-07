@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-cat-trend';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -81,19 +81,6 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
     function capsCheck(e) {
         const on = !!(e.getModifierState && e.getModifierState('CapsLock'));
         document.getElementById('pl-caps').classList.toggle('show', on);
-    }
-    function updateLockClock() {
-        const o = document.getElementById('login-overlay');
-        if (!o || o.style.display === 'none' || !document.getElementById('pl-time')) return;   // the sign-in screen no longer shows a clock
-        const n = new Date();
-        const hm = n.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-        const sec = n.toLocaleTimeString('en-AU', { second: '2-digit' }).padStart(2, '0');
-        document.getElementById('pl-time').innerHTML = esc(hm) + `<span class="sec">${esc(sec)}</span>`;
-        document.getElementById('pl-date').innerText = n.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
-        const h = n.getHours();
-        const greet = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-        const g = document.getElementById('pl-greet');
-        if (g && g.innerText !== greet) g.innerText = greet;
     }
     // Sign-in has two steps: 1 = account email, 2 = account password + vault passphrase
     function setLoginStep(n, quiet) {
@@ -585,6 +572,8 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
         accounts = [];
         activeAccountId = '';
         selectedTx.clear();
+        ledgerCat = '';
+        ledgerMethod = '';
         autoApplyRecurring = false;
         autoPostSchedules = true;
         recurringApplied = {};
@@ -710,7 +699,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
                     loadAccountsFromVault(imported);
                     ensureYearDatasetsExist(selectedYear);
                     document.getElementById('budget-rollover-toggle').checked = enableBudgetRollover;
-                    sortTransactions(); saveToSupabase(); updateAccountUi(); showView(currentView === 'accounts' ? 'dashboard' : currentView);
+                    syncRolloverBalances(selectedYear); sortTransactions(); saveToSupabase(); updateAccountUi(); showView(currentView === 'accounts' ? 'dashboard' : currentView);
                     showToast('Successfully restored all accounts from backup & synced!');
                     return;
                 }

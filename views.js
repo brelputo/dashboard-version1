@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-cat-trend';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -547,6 +547,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-
             case 'annual': renderAnnualSummary(); return;
             case 'multiyear': renderMultiYearSummary(); return;
             case 'trend': renderMonthlyTrendView(); return;
+            case 'cattrend': renderCategoryTrend(); return;
             case 'goals': renderGoals(); return;
             case 'forecast': renderForecast(); return;
             case 'subscriptions': renderSubscriptions(); return;
@@ -567,6 +568,145 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-
     }
 
     function setMvMode(m) { mvMode = m; renderMonthlyTrendView(); }
+
+    function setCtCat(cat) { ctCat = cat || ''; renderCategoryTrend(); }
+    function setCtMonths(n) { ctMonths = n === 12 ? 12 : 6; renderCategoryTrend(); }
+    function ctOpenMonthCat(key, cat) {
+        if (!goToMonth(key)) return;
+        openCategoryInLedger(cat);
+    }
+
+    function renderCategoryTrend() {
+        const box = document.getElementById('ct-body');
+        if (!box) return;
+        const win = ctMonths === 12 ? 12 : 6;
+        document.querySelectorAll('#ct-pills .pill').forEach(b => b.classList.toggle('active', Number(b.dataset.months) === win));
+        const keys = [];
+        for (let i = win - 1; i >= 0; i--) {
+            const k = ovShiftKey(activeMonthKey, -i);
+            if (k) keys.push(k);
+        }
+        const monthSpends = keys.map(k => ({ k, p: ovParseKey(k), s: spendByCategory(k, 0) }));
+        const catTotals = {};
+        monthSpends.forEach(m => {
+            Object.entries(m.s.map).forEach(([c, v]) => { catTotals[c] = (catTotals[c] || 0) + v; });
+        });
+        const allCats = [...new Set([...(typeof categories !== 'undefined' ? categories : []), ...Object.keys(catTotals)])].sort((a, b) => a.localeCompare(b));
+        const sel = document.getElementById('ct-cat');
+        if (!allCats.length) {
+            if (sel) sel.innerHTML = '';
+            document.getElementById('ct-sub').textContent = '';
+            box.innerHTML = '<div class="card"><div class="empty-note">No expense categories found yet.</div></div>';
+            return;
+        }
+        if (!ctCat || !allCats.includes(ctCat)) {
+            const top = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
+            ctCat = top ? top[0] : allCats[0];
+        }
+        if (sel) {
+            sel.innerHTML = allCats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+            sel.value = ctCat;
+        }
+
+        const crossYear = new Set(monthSpends.map(m => m.p && m.p.year)).size > 1;
+        const rows = monthSpends.map(m => {
+            const v = m.s.map[ctCat] || 0;
+            const lbl = m.p ? `${SHORT_MONTHS[m.p.idx]}${crossYear ? " '" + String(m.p.year).slice(2) : ''}` : m.k;
+            const full = m.p ? `${SHORT_MONTHS[m.p.idx]} ${m.p.year}` : m.k;
+            return { key: m.k, label: lbl, full, val: v };
+        });
+
+        const total = rows.reduce((a, r) => a + r.val, 0);
+        const activeRows = rows.filter(r => r.val > 0);
+        const avg = activeRows.length ? total / activeRows.length : 0;
+        const cur = rows[rows.length - 1] || { val: 0, full: '' };
+        const prev = rows.length >= 2 ? rows[rows.length - 2] : { val: 0, full: '' };
+        const peak = rows.reduce((b, r) => (r.val > b.val ? r : b), rows[0]);
+
+        document.getElementById('ct-sub').textContent = `${ctCat} · ${rows[0].full} to ${cur.full}`;
+
+        if (total <= 0) {
+            box.innerHTML = `<div class="card"><div class="empty-note">No spending in <strong>${esc(ctCat)}</strong> between ${esc(rows[0].full)} and ${esc(cur.full)}.</div></div>`;
+            return;
+        }
+
+        const diffAvg = cur.val - avg;
+        const avgPct = avg > 0 ? (diffAvg / avg) * 100 : null;
+        const heroCls = Math.abs(diffAvg) < 0.005 ? 'flat' : (diffAvg > 0 ? 'up' : 'down');
+        const heroIc = Math.abs(diffAvg) < 0.005 ? '＝' : (diffAvg > 0 ? '▲' : '▼');
+        const heroTxt = cur.val === 0
+            ? `Nothing spent on <strong>${esc(ctCat)}</strong> in ${esc(cur.full)}. Your ${win}-month active average is <strong>${fmt(avg)}</strong>/mo.`
+            : Math.abs(diffAvg) < 0.005
+                ? `In ${esc(cur.full)}, you spent <strong>${fmt(cur.val)}</strong> on <strong>${esc(ctCat)}</strong> — right on your ${win}-month average.`
+                : `In ${esc(cur.full)}, you spent <strong>${fmt(cur.val)}</strong> on <strong>${esc(ctCat)}</strong> — <strong>${fmt(Math.abs(diffAvg))} ${diffAvg > 0 ? 'more' : 'less'}</strong>${avgPct !== null ? ` (${Math.abs(avgPct).toFixed(0)}%)` : ''} than your ${win}-month active average (${fmt(avg)}/mo).`;
+
+        const prevDiff = cur.val - prev.val;
+        const prevPct = mvPct(cur.val, prev.val);
+        const kpiCard = (label, val, sub, pillHtml) => `
+            <div class="card mv-kpi">
+                <div class="mv-kpi-top"><span>${label}</span></div>
+                <div class="mv-kpi-val">${val}</div>
+                ${pillHtml || ''}
+                <div class="mv-kpi-prev">${sub}</div>
+            </div>`;
+        const curPill = `<div class="mv-kpi-delta">${mvPill(prevDiff, prevPct, mvTone(prevDiff, false))}<span class="mv-amt ${mvTone(prevDiff, false)}">${Math.abs(prevDiff) < 0.005 ? '' : (prevDiff > 0 ? '+' : '−') + fmt(Math.abs(prevDiff))}</span></div>`;
+
+        // SVG Bar Chart + Average Dashed Line
+        const W = Math.max(320, Math.min(960, Math.round((box.clientWidth || 720) - 44))), H = W < 500 ? 220 : 250;
+        const pl = 56, pr = 16, pt = 24, pb = 30, iw = W - pl - pr, ih = H - pt - pb;
+        const maxV = Math.max(10, ...rows.map(r => r.val), avg);
+        const step = mvNiceStep(maxV, 4), tickN = Math.ceil(maxV / step), top = tickN * step;
+        const yy = v => pt + (1 - v / top) * ih;
+        const slot = iw / rows.length, bw = Math.min(48, slot * 0.58);
+        let grid = '', xl = '', bars = '';
+        for (let k = 0; k <= tickN; k++) {
+            const v = k * step, y = yy(v);
+            grid += `<line class="mv-grid-line" x1="${pl}" x2="${W - pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="mv-axis" x="${pl - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${top >= 10000 ? fmtCompact.format(v) : fmt(v).replace(/\.00$/, '')}</text>`;
+        }
+        rows.forEach((r, idx) => {
+            const cx = pl + slot * idx + slot / 2;
+            xl += `<text class="mv-axis${idx === rows.length - 1 ? ' int-axis-now' : ''}" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(r.label)}</text>`;
+            if (r.val > 0) {
+                const h = Math.max(2, (r.val / top) * ih);
+                const cls = idx === rows.length - 1 ? 'now' : 'other';
+                const tip = `${r.full}: ${fmt(r.val)} (click to view in Transactions)`;
+                bars += `<rect class="int-bar ${cls}" style="cursor:pointer" x="${(cx - bw / 2).toFixed(1)}" y="${(pt + ih - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" data-key="${esc(r.key)}" data-cat="${esc(ctCat)}" onclick="ctOpenMonthCat(this.dataset.key, this.dataset.cat)"><title>${esc(tip)}</title></rect>`;
+                if (win <= 6 || W >= 620 || idx === rows.length - 1) {
+                    bars += `<text class="int-val" x="${cx.toFixed(1)}" y="${(pt + ih - h - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(r.val).replace(/\.00$/, ''))}</text>`;
+                }
+            }
+        });
+        const avgY = yy(avg);
+        const avgLine = avg > 0 ? `<line class="iv-goal" x1="${pl}" x2="${W - pr}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}"/><text class="iv-goal-lbl" x="${W - pr}" y="${(avgY - 6).toFixed(1)}" text-anchor="end">Avg ${esc(fmt(avg))}</text>` : '';
+
+        const tableRows = rows.slice().reverse().map(r => {
+            const d = r.val - avg;
+            const cls = r.val === 0 ? '' : (d > 0.005 ? 'text-danger' : (d < -0.005 ? 'text-success' : ''));
+            const vsTxt = r.val === 0 ? '—' : (Math.abs(d) < 0.005 ? 'On average' : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}`);
+            return `<tr>
+                <td><button type="button" class="cat-link" data-key="${esc(r.key)}" data-cat="${esc(ctCat)}" onclick="ctOpenMonthCat(this.dataset.key, this.dataset.cat)">${esc(r.full)}</button></td>
+                <td class="col-num">${r.val > 0 ? fmt(r.val) : '—'}</td>
+                <td class="col-num ${cls}">${vsTxt}</td>
+            </tr>`;
+        }).join('');
+
+        box.innerHTML = `
+            <div class="card mv-hero"><span class="mv-hero-ic ${heroCls}" aria-hidden="true">${heroIc}</span><div class="mv-hero-text">${heroTxt}</div></div>
+            <div class="mv-kpis">
+                ${kpiCard(esc(cur.full), fmt(cur.val), `vs ${esc(prev.full)}: ${fmt(prev.val)}`, curPill)}
+                ${kpiCard(`${win}-month average`, fmt(avg), `Across ${activeRows.length} active month${activeRows.length === 1 ? '' : 's'} · Total ${fmt(total)}`, '')}
+                ${kpiCard('Highest month', fmt(peak.val), esc(peak.full), '')}
+            </div>
+            <div class="card int-card" style="margin-bottom:16px">
+                <div class="card-header"><h2>${esc(ctCat)} · last ${win} months</h2><span style="font-size:0.76rem;color:var(--text-muted)">Click a bar to open in Transactions</span></div>
+                <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ctCat)} spending over the last ${win} months">${grid}${xl}${bars}${avgLine}</svg></div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Month by month</h2></div>
+                <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th class="col-num">Spent</th><th class="col-num">vs Average</th></tr></thead><tbody>${tableRows}</tbody></table></div>
+            </div>
+            <div class="mv-note">Excludes internal transfers and opening-balance rows. Active average divides by months that had spending in ${esc(ctCat)}.</div>`;
+    }
 
     // per-day totals for one month (index 1..days). kind: 'debit' | 'credit'. Rollover lines are skipped.
     function mvDaily(key, kind, days) {

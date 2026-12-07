@@ -99,4 +99,44 @@ ctx.datasets.october2026 = { data: [
 ] };
 run('renderMonthlyTrendView()');
 assert.ok(!mvHtml.includes('Transfer Out'));
+
+// Category Trend (6 and 12 months) computes totals/averages and excludes internal transfers
+let ctHtml = '';
+const origGetEl = ctx.document.getElementById;
+ctx.document.getElementById = id => {
+  if (id === 'ct-body') return { clientWidth: 720, set innerHTML(v) { ctHtml = v; }, get innerHTML() { return ctHtml; } };
+  if (id === 'ct-sub') return { textContent: '' };
+  if (id === 'ct-cat') return { innerHTML: '', value: '' };
+  return origGetEl(id);
+};
+ctx.document.querySelectorAll = () => [];
+ctx.categories = ['Supermarket', 'Coffee'];
+ctx.ctCat = 'Supermarket';
+ctx.ctMonths = 6;
+ctx.ovParseKey = key => {
+  const m = /^([a-z]+)(\d{4})$/.exec(key || '');
+  if (!m) return null;
+  const idx = ctx.rawMonthNames.indexOf(m[1]);
+  return idx < 0 ? null : { idx, year: parseInt(m[2], 10) };
+};
+ctx.ovShiftKey = (key, delta) => {
+  const p = ctx.ovParseKey(key);
+  if (!p) return null;
+  const total = p.year * 12 + p.idx + delta;
+  return ctx.rawMonthNames[((total % 12) + 12) % 12] + Math.floor(total / 12);
+};
+ctx.mvPct = (c, p) => p > 0 ? ((c - p) / p) * 100 : null;
+ctx.mvTone = (d, upIsGood) => Math.abs(d) < 0.005 ? 'flat' : ((d > 0) === upIsGood ? 'good' : 'bad');
+ctx.mvPill = () => '<span>pill</span>';
+ctx.activeMonthKey = 'october2026';
+ctx.datasets.august2026 = { data: [{ date:'05/08/2026', desc:'Aldi', cost:'Supermarket', debit:200, credit:0 }] };
+ctx.datasets.september2026 = { data: [{ date:'05/09/2026', desc:'Coles', cost:'Supermarket', debit:300, credit:0 }] };
+ctx.datasets.october2026 = { data: [
+  { date:'05/10/2026', desc:'Aldi', cost:'Supermarket', debit:400, credit:0 },
+  { date:'06/10/2026', desc:'Internal', cost:'Supermarket', debit:999, credit:0, internal:true }
+] };
+run('renderCategoryTrend()');
+assert.ok(ctHtml.includes('$400.00'));
+assert.ok(ctHtml.includes('$300.00')); // 3 active months avg: (200+300+400)/3 = 300
+assert.ok(!ctHtml.includes('999'));
 console.log('PASS: previous-month comparison; matching partial periods; month-end handling; reportable spending only; historical full months; missing history message');

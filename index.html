@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-07-interest-rate">
+<html lang="en" data-build="2026-12-07-cat-trend">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -518,6 +518,7 @@
                     <button type="button" class="nav-sub" data-view="review" onclick="showView('review')">Year in Review</button>
                     <button type="button" class="nav-sub" data-view="multiyear" onclick="showView('multiyear')">Multi-Year Comparison</button>
                     <button type="button" class="nav-sub" data-view="trend" onclick="showView('trend')">Month vs Last Month</button>
+                    <button type="button" class="nav-sub" data-view="cattrend" onclick="showView('cattrend')">Category Trend</button>
                     <button type="button" class="nav-sub" data-view="interestall" onclick="showView('interestall')">Interest · All Accounts</button>
                 </div></div>
             </div>
@@ -558,7 +559,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
                 <span>Health check</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-07-interest-rate</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-07-cat-trend</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -653,6 +654,24 @@
             </div>
         </div>
     </header>
+
+    <!-- CATEGORY TREND VIEW -->
+    <div id="cattrend-view" class="view-pane" style="display: none;">
+        <div class="mv-head">
+            <div>
+                <h2 class="mv-title">Category Trend</h2>
+                <div class="mv-sub" id="ct-sub">&nbsp;</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <select id="ct-cat" class="toolbar-select" aria-label="Select category" onchange="setCtCat(this.value)"></select>
+                <div class="seg-pills" id="ct-pills" role="group" aria-label="Trend window">
+                    <button type="button" class="pill active" data-months="6" onclick="setCtMonths(6)">6 months</button>
+                    <button type="button" class="pill" data-months="12" onclick="setCtMonths(12)">12 months</button>
+                </div>
+            </div>
+        </div>
+        <div id="ct-body"></div>
+    </div>
 
     <!-- MONTHLY TREND VIEW -->
     <div id="monthly-trend-view" class="view-pane" style="display: none;">
@@ -1313,6 +1332,12 @@
                     <input type="text" id="search-input" placeholder="Search description or category..." oninput="renderTransactions()">
                 </div>
                 <label class="all-months" title="Search every month, not just this one"><input type="checkbox" id="search-all" onchange="renderTransactions()"> All months</label>
+                <select id="filter-cat" class="toolbar-select" aria-label="Filter by category" onchange="setCategoryFilter(this.value)">
+                    <option value="">All categories</option>
+                </select>
+                <select id="filter-method" class="toolbar-select" aria-label="Filter by payment method" onchange="setMethodFilter(this.value)">
+                    <option value="">All methods</option>
+                </select>
                 <button type="button" class="cat-chip" id="cat-chip" style="display:none" onclick="clearCategoryFilter()" title="Show every line again"></button>
                 <div class="filter-pills">
                     <div class="pill active" onclick="setFilter('all', this)">All</div>
@@ -1454,7 +1479,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-07-interest-rate', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-07-cat-trend', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark', 'uiConfirm', 'uiPrompt', 'uiAlert', 'uiChoice'];

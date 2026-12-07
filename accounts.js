@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-cat-trend';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -171,7 +171,7 @@ function switchAccount(id) {
     if (id === activeAccountId) { if (currentView === 'accounts') showView('dashboard'); else updateAccountUi(); return; }
     captureActiveAccount();
     applyAccount(id);
-    selectedTx.clear(); ledgerCat = ''; currentFilter = 'all'; subCandidates = []; globalHits = [];
+    selectedTx.clear(); ledgerCat = ''; ledgerMethod = ''; currentFilter = 'all'; subCandidates = []; globalHits = [];
     const s = document.getElementById('search-input'); if (s) s.value = '';
     document.querySelectorAll('.filter-pills .pill').forEach((p, i) => p.classList.toggle('active', i === 0));
     ensureYearDatasetsExist(selectedYear);
@@ -229,7 +229,7 @@ async function deleteAccount(id) {
 }
 function switchAccountAfterDelete() {
     applyAccount(accounts[0].id);
-    selectedTx.clear(); ledgerCat = ''; subCandidates = [];
+    selectedTx.clear(); ledgerCat = ''; ledgerMethod = ''; subCandidates = [];
     ensureYearDatasetsExist(selectedYear);
     document.getElementById('budget-rollover-toggle').checked = enableBudgetRollover;
     syncRolloverBalances(); sortTransactions(); saveToSupabase();
@@ -437,9 +437,9 @@ function renderAccountsView() {
             '<div class="acct-name"><b>' + esc(r.a.name) + '</b><span class="acct-type">' + (r.a.type === 'savings' ? 'Savings & Investing' : 'Everyday') + '</span>' + (r.a.id === activeAccountId ? '<em>in use</em>' : '') + '</div>' +
             '<div class="acct-fig"><small>Balance now</small><b class="' + tone(r.bal).trim() + '">' + fmt(r.bal) + '</b></div>' +
             '<div class="acct-fig"><small>After pending</small><b class="' + tone(r.proj).trim() + '">' + fmt(r.proj) + '</b></div>' +
-            '<div class="acct-btns"><button type="button" class="btn btn-secondary" onclick="switchAccount(\'' + r.a.id + '\')">Open</button>' +
-            '<button type="button" class="btn btn-secondary" onclick="renameAccount(\'' + r.a.id + '\')">Rename</button>' +
-            (accounts.length > 1 ? '<button type="button" class="btn btn-secondary" onclick="deleteAccount(\'' + r.a.id + '\')">Delete</button>' : '') +
+            '<div class="acct-btns"><button type="button" class="btn btn-secondary" data-acct="' + esc(r.a.id) + '" onclick="switchAccount(this.dataset.acct)">Open</button>' +
+            '<button type="button" class="btn btn-secondary" data-acct="' + esc(r.a.id) + '" onclick="renameAccount(this.dataset.acct)">Rename</button>' +
+            (accounts.length > 1 ? '<button type="button" class="btn btn-secondary" data-acct="' + esc(r.a.id) + '" onclick="deleteAccount(this.dataset.acct)">Delete</button>' : '') +
             '</div></div>').join('') + '</div>' +
         '<div style="margin-top:16px"><button type="button" class="btn btn-primary" onclick="addAccount()">➕ Add account</button></div>' +
         '<p class="acct-note">Each account has its own transactions, categories, budgets and goals. To move money between accounts, add a new transaction and choose the type <b>Transfer to another account</b>. For a line you already have, click the <b>🔗</b> button on that line (money-out lines only).</p>';
@@ -511,7 +511,7 @@ function renderSideAccounts() {
         if (!list.length) return '';
         const sub = list.reduce((s, r) => s + r.bal, 0);
         return '<div class="sa-group"><div class="sa-head"><span>' + title + '</span><b class="' + cls(sub).trim() + '">' + fmt(sub) + '</b></div>' +
-            list.map(r => '<button type="button" class="sa-row' + (r.a.id === activeAccountId && currentView !== 'accounts' ? ' is-active' : '') + '" onclick="switchAccount(\'' + r.a.id + '\')" title="Open ' + esc(r.a.name) + '"><span><span class="sa-nm">' + esc(r.a.name) + '</span>' + ((r.a.type === 'savings' || r.int > 0) ? '<small class="sa-int" title="Interest received in ' + monthLabel + '">Interest ' + fmt(r.int) + '</small>' : '') + '</span><b class="' + cls(r.bal).trim() + '">' + fmt(r.bal) + '</b></button>').join('') + '</div>';
+            list.map(r => '<button type="button" class="sa-row' + (r.a.id === activeAccountId && currentView !== 'accounts' ? ' is-active' : '') + '" data-acct="' + esc(r.a.id) + '" onclick="switchAccount(this.dataset.acct)" title="Open ' + esc(r.a.name) + '"><span><span class="sa-nm">' + esc(r.a.name) + '</span>' + ((r.a.type === 'savings' || r.int > 0) ? '<small class="sa-int" title="Interest received in ' + monthLabel + '">Interest ' + fmt(r.int) + '</small>' : '') + '</span><b class="' + cls(r.bal).trim() + '">' + fmt(r.bal) + '</b></button>').join('') + '</div>';
     };
     const total = rows.reduce((s, r) => s + r.bal, 0);
     box.innerHTML =

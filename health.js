@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-07-interest-rate';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-07-cat-trend';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
@@ -476,7 +476,7 @@ function healthGo(n) {
         if (j.key && !goToMonth(j.key)) { showToast('That month is not available', true); return; }
         if (j.t) {
             // open that month with no filter that could hide the line, then scroll to it and flash it
-            ledgerCat = ''; currentFilter = 'all';
+            ledgerCat = ''; ledgerMethod = ''; currentFilter = 'all';
             const si = document.getElementById('search-input'); if (si) si.value = '';
             const sa = document.getElementById('search-all'); if (sa) sa.checked = false;
             document.querySelectorAll('.filter-pills .pill').forEach((p, i) => p.classList.toggle('active', i === 0));

@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-07-interest-rate`
+Build: `2026-12-07-cat-trend`
 
 ## Fixes included
 
@@ -40,3 +40,11 @@ The regression suite covers financial calculations, paid/pending handling, rollo
 The supplied JSON backup was also loaded into the dashboard logic and audited in memory. No cloud account was connected, no Supabase data was changed, and the backup file is not included in this ZIP.
 
 A full browser end-to-end test, live Supabase authentication/sync test, and verification against live bank balances have not been performed. Therefore this build has passed the checks listed above, but cannot honestly be described as guaranteed bug-free in every browser or live environment.
+
+## Browser UI smoke test (optional)
+
+With Python 3, `selenium`, and Chrome/Chromium installed:
+
+```bash
+python3 test_ui.py
+```
