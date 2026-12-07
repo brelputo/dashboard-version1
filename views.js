@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-interest-rate';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 

@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-interest-rate';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -590,6 +590,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-04-
         recurringApplied = {};
         savingsGoals = [];
         investGoal = { target: 0, date: '' };
+        investValue = { amount: 0, date: '' };
         subscriptions = [];
         schedules = [];
         subCandidates = [];
@@ -726,6 +727,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-04-
                     autoCategorizationMap = imported.autoCategorizationMap || autoCategorizationMap;
                     savingsGoals = Array.isArray(imported.savingsGoals) ? imported.savingsGoals : savingsGoals;
                     if (imported.investGoal) investGoal = cleanInvestGoal(imported.investGoal);
+                    if (imported.investValue) investValue = cleanInvestValue(imported.investValue);
                     subscriptions = Array.isArray(imported.subscriptions) ? imported.subscriptions : subscriptions;
                     schedules = Array.isArray(imported.schedules) ? imported.schedules : schedules;
                     autoApplyRecurring = !!imported.autoApplyRecurring;

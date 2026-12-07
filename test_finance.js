@@ -3,6 +3,8 @@ const ctx={console, Intl, Date, Math, Number, String, Object, Array, Set, Map, J
 vm.createContext(ctx);
 for (const f of ['state.js','helpers.js','ledger.js','planning.js','vault.js','budgets.js','accounts.js']) vm.runInContext(fs.readFileSync(require('path').join(__dirname,f),'utf8'),ctx,{filename:f});
 const run=(s)=>vm.runInContext(s,ctx);
+// views.js needs the page, so load just the one spending helper that the budget auto-fill uses
+vm.runInContext(fs.readFileSync(require('path').join(__dirname,'views.js'),'utf8').match(/function spendByCategory[\s\S]*?\n    }\n/)[0],ctx);
 run('saveToSupabase = function(){};');
 assert.equal(run("getMonthFinancials('september2026').opening"),2113.98);
 assert.equal(run("getMonthFinancials('september2026').paidExpense"),95.20);
@@ -142,5 +144,32 @@ assert.equal(run("accounts.find(a=>a.id==='main').data.datasets.november2026.dat
 run("window._toastOpts.fn(); reconcileTransfers();");
 assert.equal(run("datasets.november2026.data.some(t=>t.xferFrom && t.xferFrom.id==='lnk1')"), true);
 assert.equal(run("accounts.find(a=>a.id==='main').data.datasets.november2026.data[0].xfer.id"), 'lnk1');
+
+// Bulk ledger actions (Mark Paid/Pending, Set Category, Delete + Undo)
+run("accounts=[{id:'main',name:'Main',type:'everyday',data:cleanAcctData({})}]; activeAccountId='main'; setAcctState(accounts[0].data); activeMonthKey='november2026'; selectedYear='2026'; renderApp=()=>{}; showToast=(m,e,o)=>{window._toastOpts=o}; datasets.november2026={title:'November 2026',data:[{date:'01/11/2026',desc:'Previous Period Balance',credit:1000,debit:0,method:'Previous Balance',paid:'YES',manual:true},{date:'05/11/2026',desc:'Coffee',cost:'',debit:10,credit:0,paid:'NO'},{date:'06/11/2026',desc:'Wages',creditCat:'Wages',debit:0,credit:500,paid:'NO'}]}; selectedTx.clear(); selectedTx.add(datasets.november2026.data[1]); selectedTx.add(datasets.november2026.data[2]); bulkMarkPaidSelected(true);");
+assert.equal(run("datasets.november2026.data[1].paid"), 'Yes');
+assert.equal(run("datasets.november2026.data[2].paid"), 'Yes');
+run("window._toastOpts.fn()");
+assert.equal(run("datasets.november2026.data[1].paid"), 'NO');
+run("selectedTx.add(datasets.november2026.data[1]); selectedTx.add(datasets.november2026.data[2]); bulkSetCategory('Coffee');");
+assert.equal(run("datasets.november2026.data[1].cost"), 'Coffee');
+assert.equal(run("datasets.november2026.data[2].cost"), undefined); // credit line untouched
+(async()=>{
+  run("selectedTx.clear(); selectedTx.add(datasets.november2026.data[1]); uiConfirm=async()=>true; window._bd=bulkDeleteSelected();");
+  await run("window._bd");
+  assert.equal(run("datasets.november2026.data.length"), 2);
+  run("window._toastOpts.fn()");
+  assert.equal(run("datasets.november2026.data.length"), 3);
+  // Auto-fill budgets from 3-month average + Undo
+  run("categories=['Supermarket','Coffee','Transfer Out']; categoryBudgets={}; activeMonthKey='november2026'; datasets.october2026={data:[{date:'05/10/2026',desc:'Aldi',cost:'Supermarket',debit:123,credit:0,paid:'YES'}]}; datasets.september2026={data:[{date:'05/09/2026',desc:'Coles',cost:'Supermarket',debit:143,credit:0,paid:'YES'}]}; datasets.august2026={data:[]}; calculateMetrics=()=>{}; renderBudgets=()=>{}; renderCategoryManagement=()=>{}; uiConfirm=async()=>true; window._bf=autoFillBudgetsFromAvg();");
+  await run("window._bf");
+  assert.equal(run("getCategoryBudgetForMonth('Supermarket','november2026')"), 140); // avg 133 rounded up to nearest $10
+  run("window._toastOpts.fn()");
+  assert.equal(run("getCategoryBudgetForMonth('Supermarket','november2026')"), 0);
+  // Portfolio value state & sanitization
+  assert.deepEqual(run("cleanInvestValue(undefined)"), { amount: 0, date: '' });
+  assert.deepEqual(run("cleanInvestValue({ amount: 15250.5, date: '2026-12-04' })"), { amount: 15250.5, date: '2026-12-04' });
+  assert.deepEqual(run("cleanAcctData({}).investValue"), { amount: 0, date: '' });
+})();
 console.log('PASS: financials; paid/pending; rollovers; opening-balance classification; strict dates; weekly schedules; schedule direction; linked transfer mirrors');
 })().catch(e=>{console.error(e);process.exit(1)});

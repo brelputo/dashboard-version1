@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-07-interest-rate';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
@@ -429,7 +429,7 @@ const HC_CHECKS = [
                     const key = hcKeyOf(abs); if (!A.ds[key]) return;
                     const im = hcWith(A, () => interestMonth(key));
                     if (!im || !(im.interest > 0) || !(im.avg > 0) || im.elapsed < 7) return;
-                    const rate = im.interest / im.avg * (365 / im.elapsed) * 100;
+                    const rate = im.interest / im.avg * (365 / im.days) * 100;
                     if (rate > 10) out.push({ text: `${A.name}, ${hcMonthName(abs)}: ${fmt(im.interest)} interest on an average balance of ${fmt(im.avg)} is about ${rate.toFixed(1)}% a year.`, acct: A.id, key, view: 'interest' });
                 });
             });

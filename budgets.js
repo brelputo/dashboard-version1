@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-07-interest-rate';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -324,6 +324,52 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         } else {
             hint.style.display = 'none';
         }
+    }
+
+    async function autoFillBudgetsFromAvg() {
+        const candidates = categories
+            .filter(cat => cat !== 'Transfer Out' && !(getCategoryBudgetForMonth(cat, activeMonthKey) > 0))
+            .map(cat => {
+                const avg = categoryAvg3mo(cat);
+                return avg && avg > 0 ? { cat, avg, limit: Math.ceil(avg / 10) * 10 } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.avg - a.avg)
+            .slice(0, 8);
+        if (!candidates.length) {
+            showToast('No unbudgeted categories with spending in the last 3 months', true);
+            return;
+        }
+        const total = candidates.reduce((s, c) => s + c.limit, 0);
+        const preview = candidates.map(c => `${c.cat}: ${fmt(c.limit)}`).join(', ');
+        if (!await uiConfirm(
+            `Set budgets for ${candidates.length} unbudgeted categor${candidates.length === 1 ? 'y' : 'ies'} in ${currentMonthLabel()} from their 3-month averages (total ${fmt(total)}/mo)?
+
+${preview}
+
+Existing budgets will not be changed.`,
+            { title: 'Fill budgets from 3-month average', okText: 'Apply budgets' }
+        )) return;
+        const prevSnapshot = JSON.parse(JSON.stringify(categoryBudgets));
+        candidates.forEach(c => {
+            categoryBudgets[`${c.cat}_${activeMonthKey}`] = c.limit;
+            categoryBudgets[c.cat] = c.limit;
+        });
+        calculateMetrics();
+        renderBudgets();
+        renderCategoryManagement();
+        saveToSupabase();
+        showToast(`Set ${candidates.length} budget${candidates.length === 1 ? '' : 's'} from 3-month averages`, false, {
+            label: 'Undo',
+            fn: () => {
+                categoryBudgets = prevSnapshot;
+                calculateMetrics();
+                renderBudgets();
+                renderCategoryManagement();
+                saveToSupabase();
+                showToast('Budgets restored');
+            }
+        });
     }
 
     function useAvgAsBudget() {

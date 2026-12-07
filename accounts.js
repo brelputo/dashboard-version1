@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-interest-rate';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -17,12 +17,12 @@ let activeAccountId = '';
 function acctNewId() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 function getAcctState() {
-    return { categories, creditCategories, datasets, categoryBudgets, enableBudgetRollover, recurringTemplates, autoCategorizationMap, savingsGoals, subscriptions, schedules, autoApplyRecurring, autoPostSchedules, recurringApplied, investGoal };
+    return { categories, creditCategories, datasets, categoryBudgets, enableBudgetRollover, recurringTemplates, autoCategorizationMap, savingsGoals, subscriptions, schedules, autoApplyRecurring, autoPostSchedules, recurringApplied, investGoal, investValue };
 }
 function setAcctState(s) {
     categories = s.categories; creditCategories = s.creditCategories; datasets = s.datasets; categoryBudgets = s.categoryBudgets;
     enableBudgetRollover = s.enableBudgetRollover; recurringTemplates = s.recurringTemplates; autoCategorizationMap = s.autoCategorizationMap;
-    savingsGoals = s.savingsGoals; subscriptions = s.subscriptions; schedules = s.schedules; autoApplyRecurring = s.autoApplyRecurring; autoPostSchedules = s.autoPostSchedules !== false; recurringApplied = s.recurringApplied; investGoal = s.investGoal;
+    savingsGoals = s.savingsGoals; subscriptions = s.subscriptions; schedules = s.schedules; autoApplyRecurring = s.autoApplyRecurring; autoPostSchedules = s.autoPostSchedules !== false; recurringApplied = s.recurringApplied; investGoal = s.investGoal; investValue = s.investValue;
 }
 // fills anything missing so an account always has every field the app expects
 function cleanAcctData(d) {
@@ -41,7 +41,8 @@ function cleanAcctData(d) {
         autoApplyRecurring: !!d.autoApplyRecurring,
         autoPostSchedules: d.autoPostSchedules !== false,
         recurringApplied: (d.recurringApplied && typeof d.recurringApplied === 'object' && !Array.isArray(d.recurringApplied)) ? d.recurringApplied : {},
-        investGoal: cleanInvestGoal(d.investGoal)
+        investGoal: cleanInvestGoal(d.investGoal),
+        investValue: cleanInvestValue(d.investValue)
     };
 }
 function blankAcctData() {
@@ -119,7 +120,7 @@ function loadAccountsFromVault(p) {
                 datasets: (p.datasets && typeof p.datasets === 'object') ? p.datasets : datasets,
                 categoryBudgets: p.categoryBudgets || {}, enableBudgetRollover: p.enableBudgetRollover || false,
                 recurringTemplates: p.recurringTemplates || recurringTemplates, autoCategorizationMap: p.autoCategorizationMap || autoCategorizationMap,
-                savingsGoals: p.savingsGoals, investGoal: p.investGoal, subscriptions: p.subscriptions, schedules: p.schedules,
+                savingsGoals: p.savingsGoals, investGoal: p.investGoal, investValue: p.investValue, subscriptions: p.subscriptions, schedules: p.schedules,
                 autoApplyRecurring: p.autoApplyRecurring, autoPostSchedules: p.autoPostSchedules !== false, recurringApplied: p.recurringApplied
             };
         } else {
@@ -500,7 +501,7 @@ function renderSideAccounts() {
     captureActiveAccount();
     const now = new Date(), yr = String(now.getFullYear()), key = monthKeyOfDate(now);
     const rows = accounts.map(a => {
-        const r = withAccount(a.id, () => { ensureYearDatasetsExist(yr); syncRolloverBalances(yr); const im = interestMonth(key); return { bal: cashBalanceFor(key) || 0, int: im ? im.interest : 0 }; }) || { bal: 0, int: 0 };
+        const r = withAccount(a.id, () => { ensureYearDatasetsExist(yr); syncRolloverBalances(yr); const im = interestMonth(key); return { bal: cashBalanceFor(key) || 0, int: im ? im.received : 0 }; }) || { bal: 0, int: 0 };
         return { a, bal: r.bal, int: r.int };
     });
     const monthLabel = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleString('en-AU', { month: 'long' });

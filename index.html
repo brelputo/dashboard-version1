@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-04-reviewed">
+<html lang="en" data-build="2026-12-07-interest-rate">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -558,7 +558,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
                 <span>Health check</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-04-reviewed</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-07-interest-rate</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -1330,7 +1330,13 @@
                 <span class="sel-count" id="sel-count">0 selected</span>
                 <span class="sel-sum" id="sel-sum"></span>
                 <span class="sel-actions">
+                    <button type="button" class="btn-secondary" onclick="bulkMarkPaidSelected(true)" title="Mark all selected lines as Paid">✓ Mark paid</button>
+                    <button type="button" class="btn-secondary" onclick="bulkMarkPaidSelected(false)" title="Mark all selected lines as Pending">⏳ Pending</button>
+                    <select id="sel-cat-pick" class="sel-cat-pick" aria-label="Set expense category for selected lines" onchange="if(this.value){ bulkSetCategory(this.value); this.value=''; }">
+                        <option value="">Set category…</option>
+                    </select>
                     <button type="button" class="btn" onclick="copySelectedToNextMonth()" title="Copy the ticked lines to the next month as Pending">➡️ Copy to next month</button>
+                    <button type="button" class="btn-danger" onclick="bulkDeleteSelected()" title="Delete all selected lines">🗑️ Delete</button>
                     <button type="button" class="btn-secondary" onclick="clearSelection()">Clear</button>
                 </span>
             </div>
@@ -1365,7 +1371,10 @@
                 <h2><span class="h-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>Budgets</h2>
                 <span class="chip" id="budgets-month">--</span>
             </div>
-            <button type="button" class="btn" onclick="openBudgetModal()">+ New Budget</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" onclick="autoFillBudgetsFromAvg()" title="Pre-fill budgets for your top unbudgeted categories using their 3-month spending average">⚡ Fill from 3-mo avg</button>
+                <button type="button" class="btn" onclick="openBudgetModal()">+ New Budget</button>
+            </div>
         </div>
 
         <div class="bg-summary" id="bg-summary">
@@ -1445,7 +1454,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-04-reviewed', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-07-interest-rate', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark', 'uiConfirm', 'uiPrompt', 'uiAlert', 'uiChoice'];

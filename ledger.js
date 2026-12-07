@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07-interest-rate';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -573,6 +573,10 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-04
         if (count) count.innerText = `${n} selected${hidden ? ` (${hidden} hidden by the filter)` : ''}`;
         const sum = document.getElementById('sel-sum');
         if (sum) sum.innerText = n ? `Out ${fmt(out)} · In ${fmt(inn)}` : '';
+        const catPick = document.getElementById('sel-cat-pick');
+        if (catPick) {
+            catPick.innerHTML = '<option value="">Set category…</option>' + [...categories].sort().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        }
         const all = document.getElementById('sel-all');
         if (all) {
             const vis = visibleSel.map(i => data[i]).filter(Boolean);
@@ -596,6 +600,106 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-04
         return String(a.desc || '').trim().toLowerCase() === String(b.desc || '').trim().toLowerCase()
             && Math.abs((parseFloat(a.debit) || 0) - (parseFloat(b.debit) || 0)) < 0.005
             && Math.abs((parseFloat(a.credit) || 0) - (parseFloat(b.credit) || 0)) < 0.005;
+    }
+
+    function bulkMarkPaidSelected(paidOn) {
+        const key = activeMonthKey;
+        const ds = datasets[key];
+        const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t)) : [];
+        if (!picked.length) { showToast('Tick the lines you want to update first', true); return; }
+        const editable = picked.filter(t => !isMirrorLine(t));
+        const skipped = picked.length - editable.length;
+        if (!editable.length) { showToast('Selected lines are transfer copies — change them in the sending account', true); return; }
+        const prev = editable.map(t => ({ t, paid: t.paid }));
+        const nextVal = paidOn ? 'Yes' : 'NO';
+        editable.forEach(t => { t.paid = nextVal; });
+        syncRolloverBalances(selectedYear);
+        clearSelection();
+        renderApp();
+        saveToSupabase();
+        showToast(`Marked ${editable.length} line${editable.length === 1 ? '' : 's'} as ${paidOn ? 'Paid' : 'Pending'}${skipped ? ` (${skipped} transfer cop${skipped === 1 ? 'y' : 'ies'} skipped)` : ''}`, false, {
+            label: 'Undo',
+            fn: () => {
+                prev.forEach(p => { p.t.paid = p.paid; });
+                syncRolloverBalances(selectedYear);
+                renderApp();
+                saveToSupabase();
+                showToast('Undone');
+            }
+        });
+    }
+
+    function bulkSetCategory(cat) {
+        if (!cat) return;
+        const key = activeMonthKey;
+        const ds = datasets[key];
+        const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t)) : [];
+        if (!picked.length) { showToast('Tick the lines you want to update first', true); return; }
+        const targets = picked.filter(t => !isMirrorLine(t) && ((parseFloat(t.debit) || 0) > 0 || !(parseFloat(t.credit) > 0)));
+        if (!targets.length) { showToast('Only expense lines can be assigned an expense category', true); return; }
+        const prev = targets.map(t => ({ t, cost: t.cost }));
+        targets.forEach(t => { t.cost = cat; });
+        clearSelection();
+        renderApp();
+        saveToSupabase();
+        showToast(`Set category "${cat}" on ${targets.length} line${targets.length === 1 ? '' : 's'}`, false, {
+            label: 'Undo',
+            fn: () => {
+                prev.forEach(p => { p.t.cost = p.cost; });
+                renderApp();
+                saveToSupabase();
+                showToast('Undone');
+            }
+        });
+    }
+
+    async function bulkDeleteSelected() {
+        const key = activeMonthKey;
+        const ds = datasets[key];
+        const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t)) : [];
+        if (!picked.length) { showToast('Tick the lines you want to delete first', true); return; }
+        if (!await uiConfirm(`Delete ${picked.length} selected line${picked.length === 1 ? '' : 's'}?`, { title: 'Delete selected', okText: 'Delete', danger: true })) return;
+        const removed = [];
+        picked.forEach(t => {
+            const idx = ds.data.indexOf(t);
+            if (idx < 0) return;
+            let unlinkedSender = null;
+            if (t.xferFrom) {
+                const linkId = t.xferFrom.id;
+                accounts.forEach(a => {
+                    const d = a.data && a.data.datasets;
+                    if (d) Object.keys(d).forEach(k => ((d[k] && d[k].data) || []).forEach(s => {
+                        if (s && s.xfer && s.xfer.id === linkId) unlinkedSender = { t: s, xfer: { ...s.xfer } };
+                    }));
+                });
+            }
+            removed.push({ idx, t, unlinkedSender });
+        });
+        removed.sort((a, b) => b.idx - a.idx).forEach(r => {
+            ds.data.splice(r.idx, 1);
+            if (r.t.xferFrom) unlinkTransferSource(r.t.xferFrom.id);
+        });
+        syncRolloverBalances(selectedYear);
+        clearSelection();
+        renderApp();
+        saveToSupabase();
+        showToast(`Deleted ${removed.length} line${removed.length === 1 ? '' : 's'}`, false, {
+            label: 'Undo',
+            fn: () => {
+                if (!datasets[key]) return;
+                removed.slice().sort((a, b) => a.idx - b.idx).forEach(r => {
+                    if (r.unlinkedSender) {
+                        r.unlinkedSender.t.xfer = r.unlinkedSender.xfer;
+                        declinedLinks.delete(r.unlinkedSender.t);
+                    }
+                    datasets[key].data.splice(Math.min(r.idx, datasets[key].data.length), 0, r.t);
+                });
+                syncRolloverBalances(selectedYear);
+                renderApp();
+                saveToSupabase();
+                showToast('Restored');
+            }
+        });
     }
 
     function copySelectedToNextMonth() {

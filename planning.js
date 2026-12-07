@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-04-reviewed';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-interest-rate';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -1064,6 +1064,26 @@ function cleanInvestGoal(g) {
         date: (g && typeof g.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.date)) ? g.date : ''
     };
 }
+function cleanInvestValue(v) {
+    return {
+        amount: Math.max(0, parseFloat(v && v.amount) || 0),
+        date: (v && typeof v.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) ? v.date : ''
+    };
+}
+function saveInvestValue() {
+    const amt = parseMoney(document.getElementById('iv-val-amt').value);
+    if (!(amt > 0)) { showToast('Enter a portfolio value above $0', true); return; }
+    investValue = cleanInvestValue({ amount: amt, date: document.getElementById('iv-val-date').value });
+    renderInvestments();
+    saveToSupabase();
+    showToast('Current portfolio value saved');
+}
+function clearInvestValue() {
+    investValue = { amount: 0, date: '' };
+    renderInvestments();
+    saveToSupabase();
+    showToast('Current portfolio value cleared');
+}
 function saveInvestGoal() {
     const t = parseMoney(document.getElementById('ig-target').value);
     if (t <= 0) { showToast('Enter a goal amount above $0', true); return; }
@@ -1252,6 +1272,29 @@ function renderInvestments() {
             <div class="iv-goal-sub">${remaining > 0 ? `${fmt(remaining)} to go` : ''} ${chip}</div>
             ${lines.map(l => `<div class="iv-goal-line">${l}</div>`).join('')}`;
     }
+    let valBody = '<div class="iv-desc">Record what your investments are worth today to see unrealised gain or loss against what you put in.</div>';
+    if (investValue && investValue.amount > 0) {
+        const gain = investValue.amount - T.cur;
+        const gainPct = T.cur > 0 ? (gain / T.cur) * 100 : null;
+        const cashRet = returnsThrough(yr, mIdx);
+        const totalRet = gain + cashRet;
+        valBody = `
+            <div class="iv-goal-top"><span>Current value: <strong>${fmt(investValue.amount)}</strong>${investValue.date ? ` <span style="color:var(--text-muted);font-weight:500;">· as of ${esc(toAUFormat(investValue.date))}</span>` : ''}</span><span class="${gain >= 0 ? 'text-success' : 'text-danger'}" style="font-weight:700;">${signedMoney(gain)}${gainPct === null ? '' : ` (${gainPct >= 0 ? '+' : ''}${gainPct.toFixed(1)}%)`}</span></div>
+            <div class="iv-goal-line">Put in so far (cost basis): <strong>${fmt(T.cur)}</strong> · Unrealised ${gain >= 0 ? 'gain' : 'loss'}: <strong class="${gain >= 0 ? 'text-success' : 'text-danger'}">${signedMoney(gain)}</strong></div>
+            ${cashRet > 0 ? `<div class="iv-goal-line">Including ${fmt(cashRet)} cash returns: <strong class="${totalRet >= 0 ? 'text-success' : 'text-danger'}">${signedMoney(totalRet)}</strong> total return</div>` : ''}`;
+    }
+    const valCard = `
+        <div class="card" style="margin-bottom:16px">
+            <div class="card-header"><h2>Current portfolio value<button type="button" class="help" data-help="Optional snapshot of what your investments are worth today. Saved inside your encrypted vault without affecting your account cash balance." aria-label="What is current portfolio value?">?</button></h2></div>
+            ${valBody}
+            <div class="iv-goal-form">
+                <input type="text" inputmode="decimal" autocomplete="off" id="iv-val-amt" placeholder="Current value ($)" aria-label="Current portfolio value" value="${investValue && investValue.amount > 0 ? '$' + investValue.amount : ''}" oninput="moneyInput(this)" onkeydown="if(event.key==='Enter') saveInvestValue()">
+                <input type="date" id="iv-val-date" title="Valuation date (optional)" aria-label="Portfolio valuation date" value="${esc((investValue && investValue.date) || '')}">
+                <button class="btn" onclick="saveInvestValue()">${investValue && investValue.amount > 0 ? 'Update value' : 'Save value'}</button>
+                ${investValue && investValue.amount > 0 ? '<button class="btn-secondary" onclick="clearInvestValue()">Clear</button>' : ''}
+            </div>
+        </div>`;
+
     const goalCard = `
         <div class="card" style="margin-bottom:16px">
             <div class="card-header"><h2>Investment goal<button type="button" class="help" data-help="A target for your total invested. The estimate uses your usual monthly amount this year (the Average per month card). The goal is saved inside your encrypted vault." aria-label="What is the investment goal?">?</button></h2></div>
@@ -1349,6 +1392,7 @@ function renderInvestments() {
             <div class="card-header"><h2>Total invested · ${yr}</h2><span style="font-size:0.76rem;color:var(--text-muted)">Running total. Click a dot to open that month</span></div>
             ${growth}
         </div>
+        ${valCard}
         ${goalCard}
         <div class="mv-grid">
             <div class="card">
@@ -1603,6 +1647,10 @@ function investReportHtml(key) {
    interest received / average daily balance, scaled to a full year. */
 const INTEREST_RE = /^\s*interest/i;
 
+const INTEREST_LATE_DAYS = 3;   // interest credited on day 1-3 is counted in the month before
+function intDayOf(t) { return parseInt(String(t.date || '').slice(0, 2), 10) || 99; }
+/* the earlier month only "owns" a late payment if the earlier month has data (otherwise there is nothing to attach it to) */
+function intHasPrevMonth(y, i) { const k = rawMonthNames[(i + 11) % 12] + (i === 0 ? y - 1 : y); const d = datasets[k]; return !!(d && Array.isArray(d.data)); }
 function interestMonth(key) {
     const m = rawMonthNames.find(n => key.startsWith(n));
     const ds = datasets[key];
@@ -1613,17 +1661,29 @@ function interestMonth(key) {
     const elapsed = today < first ? 0 : (today < last ? today.getDate() : days);
     const open = getMonthFinancials(key).opening;
     const byDay = new Array(days + 1).fill(0);
-    let interest = 0, last_ = null;
+    let interest = 0, received = 0, last_ = null;
     ds.data.forEach(t => {
         if (isRolloverTx(t)) return;
         const paid = txIsPaid(t);
         const c = parseFloat(t.credit) || 0;
         if (paid) { const d = Math.min(days, Math.max(1, parseInt(String(t.date).slice(0, 2), 10) || 1)); byDay[d] += c - (parseFloat(t.debit) || 0); }
-        if (paid && c > 0 && INTEREST_RE.test(t.creditCat || '')) { interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c }; }
+        if (paid && c > 0 && INTEREST_RE.test(t.creditCat || '')) {
+            received += c;   // what actually landed in this month (used by the sidebar)
+            /* Banks pay on the 1st-3rd for the month that just ended, so those lines belong to the PREVIOUS month (counted there below) */
+            if (intDayOf(t) <= INTEREST_LATE_DAYS && intHasPrevMonth(y, i)) return;
+            interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c };
+        }
+    });
+    /* ...and interest that the bank paid in the first days of NEXT month is for this month */
+    const nk = rawMonthNames[(i + 1) % 12] + (i === 11 ? y + 1 : y), nds = datasets[nk];
+    if (nds && Array.isArray(nds.data)) nds.data.forEach(t => {
+        if (isRolloverTx(t) || !txIsPaid(t)) return;
+        const c = parseFloat(t.credit) || 0;
+        if (c > 0 && INTEREST_RE.test(t.creditCat || '') && intDayOf(t) <= INTEREST_LATE_DAYS) { interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c }; }
     });
     let bal = open, sum = 0;
     for (let d = 1; d <= elapsed; d++) { bal += byDay[d]; sum += bal; }
-    return { key, y, i, days, elapsed, avg: elapsed ? sum / elapsed : 0, interest, last: last_ };
+    return { key, y, i, days, elapsed, avg: elapsed ? sum / elapsed : 0, interest, received, last: last_ };
 }
 
 function openInterestEntry() {
@@ -1745,7 +1805,8 @@ function renderInterest() {
     const months = [];
     for (let i = 0; i < 12; i++) { const r = interestMonth(rawMonthNames[i] + yr); if (r && r.elapsed > 0) months.push(r); }
     const firstInt = months.findIndex(r => r.interest > 0);
-    const counted = firstInt < 0 ? [] : months.slice(firstInt);
+    const lastInt = months.reduce((n, r, k) => r.interest > 0 ? k : n, -1);   // months after the last payment have not been paid yet, so they are left out of the rate
+    const counted = firstInt < 0 ? [] : months.slice(firstInt, lastInt + 1);
     const total = months.reduce((s, r) => s + r.interest, 0);
     const effDays = r => (r.interest > 0 ? r.days : r.elapsed);
     const days = counted.reduce((s, r) => s + effDays(r), 0);
@@ -1833,7 +1894,7 @@ function renderInterestAll() {
     const cur = paid[paid.length - 1], prev = totalPrev(cur.i);
     const total = months.reduce((s, m) => s + m.interest, 0);
     const firstI = paid[0].i;
-    const counted = months.filter(m => m.i >= firstI);
+    const counted = months.filter(m => m.i >= firstI && m.i <= paid[paid.length - 1].i);
     const effM = m => (m.interest > 0 ? m.days : m.elapsed);
     const cDays = counted.reduce((s, m) => s + effM(m), 0);
     const wAvg = cDays ? counted.reduce((s, m) => s + m.avg * effM(m), 0) / cDays : 0;
@@ -1927,7 +1988,8 @@ function renderInterestAll() {
     const rows = A.map(d => {
         const tot = Object.values(d.ms).reduce((s, m) => s + m.interest, 0);
         const fi = Math.min(...Object.keys(d.ms).filter(k => d.ms[k].interest > 0).map(Number));
-        const cs = Object.keys(d.ms).map(Number).filter(k => k >= fi);
+        const li = Math.max(...Object.keys(d.ms).filter(k => d.ms[k].interest > 0).map(Number));
+        const cs = Object.keys(d.ms).map(Number).filter(k => k >= fi && k <= li);
         const effK = k => (d.ms[k].interest > 0 ? d.ms[k].days : d.ms[k].elapsed);
         const dd = cs.reduce((s, k) => s + effK(k), 0), av = dd ? cs.reduce((s, k) => s + d.ms[k].avg * effK(k), 0) / dd : 0;
         const ct = cs.reduce((s, k) => s + d.ms[k].interest, 0), r = (av > 0 && dd) ? (ct / av) * (365 / dd) * 100 : null;
