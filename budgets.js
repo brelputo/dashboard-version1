@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-07-trend-tools';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -292,6 +292,28 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         return vals.reduce((a, b) => a + b, 0) / vals.length;
     }
 
+    /* Trend of one category over the 3 months before the active month: average, last month, and whether spending is rising or falling */
+    function categoryTrend3mo(cat) {
+        const p = ovParseKey(activeMonthKey);
+        if (!p) return null;
+        const vals = [];   // oldest -> newest, null where the category had no spending that month
+        for (let k = 3; k >= 1; k--) {
+            const r = spendByCategory(monthKeyOfDate(new Date(p.year, p.idx - k, 1)), 0);
+            vals.push(r.map[cat] !== undefined ? r.map[cat] : null);
+        }
+        const have = vals.filter(v => v !== null);
+        if (!have.length) return null;
+        const avg = have.reduce((a, b) => a + b, 0) / have.length;
+        const last = vals[2];
+        let dir = 'flat';
+        if (have.length >= 2 && last !== null && avg > 0) {
+            if (last > avg * 1.15) dir = 'up'; else if (last < avg * 0.85) dir = 'down';
+        }
+        const recent = vals.slice(1).filter(v => v !== null);
+        const recentAvg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : avg;
+        return { vals, avg, last, dir, recentAvg };
+    }
+
     function openBudgetModal(cat) {
         if (!categories.length) { showToast('Add an expense category first', true); return; }
         editingBudgetCat = cat || null;
@@ -330,8 +352,11 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
         const candidates = categories
             .filter(cat => cat !== 'Transfer Out' && !(getCategoryBudgetForMonth(cat, activeMonthKey) > 0))
             .map(cat => {
-                const avg = categoryAvg3mo(cat);
-                return avg && avg > 0 ? { cat, avg, limit: Math.ceil(avg / 10) * 10 } : null;
+                const tr = categoryTrend3mo(cat);
+                if (!tr || !(tr.avg > 0)) return null;
+                /* rising spending: follow the last two months so the budget is not too tight from day one; otherwise use the 3-month average */
+                const base = tr.dir === 'up' ? Math.max(tr.avg, tr.recentAvg) : tr.avg;
+                return { cat, avg: tr.avg, last: tr.last, dir: tr.dir, limit: Math.ceil(base / 10) * 10 };
             })
             .filter(Boolean)
             .sort((a, b) => b.avg - a.avg)
@@ -341,13 +366,15 @@ window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-0
             return;
         }
         const total = candidates.reduce((s, c) => s + c.limit, 0);
-        const preview = candidates.map(c => `${c.cat}: ${fmt(c.limit)}`).join(', ');
+        const arrow = { up: ' ▲ rising', down: ' ▼ falling', flat: '' };
+        const preview = candidates.map(c => `${c.cat}: ${fmt(c.limit)}${arrow[c.dir]}${c.dir !== 'flat' && c.last !== null ? ' (3-month avg ' + fmt(c.avg) + ', last month ' + fmt(c.last) + ')' : ''}`).join('\n');
+        const risingN = candidates.filter(c => c.dir === 'up').length;
         if (!await uiConfirm(
             `Set budgets for ${candidates.length} unbudgeted categor${candidates.length === 1 ? 'y' : 'ies'} in ${currentMonthLabel()} from their 3-month averages (total ${fmt(total)}/mo)?
 
 ${preview}
 
-Existing budgets will not be changed.`,
+${risingN ? 'Rising categories are set from the last two months, so the budget is not too tight. ' : ''}Existing budgets will not be changed.`,
             { title: 'Fill budgets from 3-month average', okText: 'Apply budgets' }
         )) return;
         const prevSnapshot = JSON.parse(JSON.stringify(categoryBudgets));

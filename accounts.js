@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-trend-tools';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -17,12 +17,12 @@ let activeAccountId = '';
 function acctNewId() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 function getAcctState() {
-    return { categories, creditCategories, datasets, categoryBudgets, enableBudgetRollover, recurringTemplates, autoCategorizationMap, savingsGoals, subscriptions, schedules, autoApplyRecurring, autoPostSchedules, recurringApplied, investGoal, investValue };
+    return { categories, creditCategories, datasets, categoryBudgets, enableBudgetRollover, recurringTemplates, autoCategorizationMap, savingsGoals, subscriptions, schedules, autoApplyRecurring, autoPostSchedules, recurringApplied, investGoal, investValue, interestLateDays };
 }
 function setAcctState(s) {
     categories = s.categories; creditCategories = s.creditCategories; datasets = s.datasets; categoryBudgets = s.categoryBudgets;
     enableBudgetRollover = s.enableBudgetRollover; recurringTemplates = s.recurringTemplates; autoCategorizationMap = s.autoCategorizationMap;
-    savingsGoals = s.savingsGoals; subscriptions = s.subscriptions; schedules = s.schedules; autoApplyRecurring = s.autoApplyRecurring; autoPostSchedules = s.autoPostSchedules !== false; recurringApplied = s.recurringApplied; investGoal = s.investGoal; investValue = s.investValue;
+    savingsGoals = s.savingsGoals; subscriptions = s.subscriptions; schedules = s.schedules; autoApplyRecurring = s.autoApplyRecurring; autoPostSchedules = s.autoPostSchedules !== false; recurringApplied = s.recurringApplied; investGoal = s.investGoal; investValue = s.investValue; interestLateDays = cleanLateDays(s.interestLateDays);
 }
 // fills anything missing so an account always has every field the app expects
 function cleanAcctData(d) {
@@ -42,7 +42,8 @@ function cleanAcctData(d) {
         autoPostSchedules: d.autoPostSchedules !== false,
         recurringApplied: (d.recurringApplied && typeof d.recurringApplied === 'object' && !Array.isArray(d.recurringApplied)) ? d.recurringApplied : {},
         investGoal: cleanInvestGoal(d.investGoal),
-        investValue: cleanInvestValue(d.investValue)
+        investValue: cleanInvestValue(d.investValue),
+        interestLateDays: cleanLateDays(d.interestLateDays)
     };
 }
 function blankAcctData() {
@@ -120,7 +121,7 @@ function loadAccountsFromVault(p) {
                 datasets: (p.datasets && typeof p.datasets === 'object') ? p.datasets : datasets,
                 categoryBudgets: p.categoryBudgets || {}, enableBudgetRollover: p.enableBudgetRollover || false,
                 recurringTemplates: p.recurringTemplates || recurringTemplates, autoCategorizationMap: p.autoCategorizationMap || autoCategorizationMap,
-                savingsGoals: p.savingsGoals, investGoal: p.investGoal, investValue: p.investValue, subscriptions: p.subscriptions, schedules: p.schedules,
+                savingsGoals: p.savingsGoals, investGoal: p.investGoal, investValue: p.investValue, interestLateDays: p.interestLateDays, subscriptions: p.subscriptions, schedules: p.schedules,
                 autoApplyRecurring: p.autoApplyRecurring, autoPostSchedules: p.autoPostSchedules !== false, recurringApplied: p.recurringApplied
             };
         } else {

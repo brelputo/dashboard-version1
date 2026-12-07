@@ -170,6 +170,9 @@ assert.equal(run("datasets.november2026.data[2].cost"), undefined); // credit li
   assert.deepEqual(run("cleanInvestValue(undefined)"), { amount: 0, date: '' });
   assert.deepEqual(run("cleanInvestValue({ amount: 15250.5, date: '2026-12-04' })"), { amount: 15250.5, date: '2026-12-04' });
   assert.deepEqual(run("cleanAcctData({}).investValue"), { amount: 0, date: '' });
+  assert.strictEqual(run("cleanAcctData({}).interestLateDays"), 3);
+  assert.strictEqual(run("cleanAcctData({interestLateDays:0}).interestLateDays"), 0);
+  assert.strictEqual(run("cleanAcctData({interestLateDays:99}).interestLateDays"), 3);
 })();
 console.log('PASS: financials; paid/pending; rollovers; opening-balance classification; strict dates; weekly schedules; schedule direction; linked transfer mirrors');
 })().catch(e=>{console.error(e);process.exit(1)});

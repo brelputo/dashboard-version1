@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-trend-tools';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -576,6 +576,44 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-
         openCategoryInLedger(cat);
     }
 
+    /* "Biggest changes" for every category: the latest month against the average of the earlier months in the window (only months that had spending) */
+    function ctMoves(monthSpends) {
+        if (monthSpends.length < 2) return [];
+        const cur = monthSpends[monthSpends.length - 1], earlier = monthSpends.slice(0, -1);
+        const names = new Set();
+        monthSpends.forEach(m => Object.keys(m.s.map).forEach(c => names.add(c)));
+        const out = [];
+        names.forEach(cat => {
+            const now = cur.s.map[cat] || 0;
+            const past = earlier.map(m => m.s.map[cat] || 0).filter(v => v > 0);
+            const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
+            if (now <= 0 && avg <= 0) return;
+            const change = now - avg;
+            if (Math.abs(change) < 0.005) return;
+            out.push({ cat, now, avg, change, pct: avg > 0 ? (change / avg) * 100 : null, isNew: avg <= 0 });
+        });
+        return out.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+    }
+    function ctMovesHtml(monthSpends, curFull) {
+        const all = ctMoves(monthSpends);
+        if (!all.length) return '';
+        const rows = all.slice(0, 10).map(r => {
+            const up = r.change > 0;
+            const pct = r.isNew ? 'new' : (r.pct === null ? '' : Math.abs(r.pct).toFixed(0) + '%');
+            return `<tr><td><button type="button" class="cat-link" data-cat="${esc(r.cat)}" onclick="setCtCat(this.dataset.cat)" title="Show ${esc(r.cat)} trend">${esc(r.cat)}</button></td>
+                <td class="col-num">${r.now > 0 ? fmt(r.now) : '—'}</td>
+                <td class="col-num">${r.avg > 0 ? fmt(r.avg) : '—'}</td>
+                <td class="col-num ${up ? 'text-danger' : 'text-success'}">${up ? '▲ +' : '▼ −'}${fmt(Math.abs(r.change))}</td>
+                <td class="col-num ${up ? 'text-danger' : 'text-success'}">${pct}</td></tr>`;
+        }).join('');
+        const live = activeMonthKey === monthKeyOfDate(new Date()) ? ' This month is still in progress, so its amounts are only what has been spent so far.' : '';
+        return `<div class="card" style="margin-bottom:16px">
+            <div class="card-header"><h2>Biggest changes · ${esc(curFull)} vs earlier months</h2></div>
+            <div class="table-container-clean iv-scroll"><table class="iv-table ct-moves"><thead><tr><th>Category</th><th class="col-num">${esc(curFull)}</th><th class="col-num">Earlier average</th><th class="col-num">Change</th><th class="col-num">%</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="mv-note">Red = you spent more than usual, green = less. Earlier average counts only months that had spending in that category. Click a category to see its trend.${live}</div>
+        </div>`;
+    }
+
     function renderCategoryTrend() {
         const box = document.getElementById('ct-body');
         if (!box) return;
@@ -626,7 +664,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-
         document.getElementById('ct-sub').textContent = `${ctCat} · ${rows[0].full} to ${cur.full}`;
 
         if (total <= 0) {
-            box.innerHTML = `<div class="card"><div class="empty-note">No spending in <strong>${esc(ctCat)}</strong> between ${esc(rows[0].full)} and ${esc(cur.full)}.</div></div>`;
+            box.innerHTML = `<div class="card" style="margin-bottom:16px"><div class="empty-note">No spending in <strong>${esc(ctCat)}</strong> between ${esc(rows[0].full)} and ${esc(cur.full)}.</div></div>` + ctMovesHtml(monthSpends, cur.full);
             return;
         }
 
@@ -705,6 +743,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-07-
                 <div class="card-header"><h2>Month by month</h2></div>
                 <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th class="col-num">Spent</th><th class="col-num">vs Average</th></tr></thead><tbody>${tableRows}</tbody></table></div>
             </div>
+            ${ctMovesHtml(monthSpends, cur.full)}
             <div class="mv-note">Excludes internal transfers and opening-balance rows. Active average divides by months that had spending in ${esc(ctCat)}.</div>`;
     }
 

@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-trend-tools';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -361,15 +361,17 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
         } else if (due && Date.now() >= snooze) {
             const l = backupLastMs();
             const days = l ? Math.floor((Date.now() - l) / 86400000) : null;
-            bar.className = 'backup-bar due';
-            bar.innerHTML = '<span class="backup-ok"></span><span>Your backup is ready for download' + (days === null ? ' (none made yet).' : ' (last one was ' + days + ' days ago).') + '</span>'
+            const late = days !== null && days >= 14;   // well overdue: red bar, and "Later" only hides it for 4 hours
+            bar.className = 'backup-bar due' + (late ? ' late' : '');
+            bar.innerHTML = '<span class="backup-ok"></span><span>' + (late ? 'Your backup is overdue' : 'Your backup is ready for download') + (days === null ? ' (none made yet).' : ' (last one was ' + days + ' days ago).') + '</span>'
                 + '<button type="button" class="backup-go" onclick="exportEncryptedBackup()">Download</button>'
                 + '<button type="button" class="backup-later" onclick="snoozeBackup()">Later</button>';
             bar.style.display = 'flex';
         } else { bar.style.display = 'none'; }
     }
     function snoozeBackup() {
-        try { localStorage.setItem('dashboard_backup_snooze', String(Date.now() + 12 * 3600000)); } catch (_) { }
+        const l = backupLastMs(), late = !!l && (Date.now() - l) >= 14 * 86400000;
+        try { localStorage.setItem('dashboard_backup_snooze', String(Date.now() + (late ? 4 : 12) * 3600000)); } catch (_) { }
         updateBackupUi();
     }
     function checkBackupReminder() { updateBackupUi(); }
@@ -580,6 +582,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
         savingsGoals = [];
         investGoal = { target: 0, date: '' };
         investValue = { amount: 0, date: '' };
+        interestLateDays = 3;
         subscriptions = [];
         schedules = [];
         subCandidates = [];
@@ -717,6 +720,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-07-
                     savingsGoals = Array.isArray(imported.savingsGoals) ? imported.savingsGoals : savingsGoals;
                     if (imported.investGoal) investGoal = cleanInvestGoal(imported.investGoal);
                     if (imported.investValue) investValue = cleanInvestValue(imported.investValue);
+                    if (imported.interestLateDays !== undefined) interestLateDays = cleanLateDays(imported.interestLateDays);
                     subscriptions = Array.isArray(imported.subscriptions) ? imported.subscriptions : subscriptions;
                     schedules = Array.isArray(imported.schedules) ? imported.schedules : schedules;
                     autoApplyRecurring = !!imported.autoApplyRecurring;

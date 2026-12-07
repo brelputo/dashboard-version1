@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-trend-tools';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -1647,7 +1647,8 @@ function investReportHtml(key) {
    interest received / average daily balance, scaled to a full year. */
 const INTEREST_RE = /^\s*interest/i;
 
-const INTEREST_LATE_DAYS = 3;   // interest credited on day 1-3 is counted in the month before
+/* interest credited on day 1..interestLateDays (per account, default 3) is counted in the month before; 0 turns this off */
+function cleanLateDays(v) { const n = Number(v); return (v !== undefined && v !== null && v !== '' && Number.isInteger(n) && n >= 0 && n <= 5) ? n : 3; }
 function intDayOf(t) { return parseInt(String(t.date || '').slice(0, 2), 10) || 99; }
 /* the earlier month only "owns" a late payment if the earlier month has data (otherwise there is nothing to attach it to) */
 function intHasPrevMonth(y, i) { const k = rawMonthNames[(i + 11) % 12] + (i === 0 ? y - 1 : y); const d = datasets[k]; return !!(d && Array.isArray(d.data)); }
@@ -1670,7 +1671,7 @@ function interestMonth(key) {
         if (paid && c > 0 && INTEREST_RE.test(t.creditCat || '')) {
             received += c;   // what actually landed in this month (used by the sidebar)
             /* Banks pay on the 1st-3rd for the month that just ended, so those lines belong to the PREVIOUS month (counted there below) */
-            if (intDayOf(t) <= INTEREST_LATE_DAYS && intHasPrevMonth(y, i)) return;
+            if (intDayOf(t) <= interestLateDays && intHasPrevMonth(y, i)) return;
             interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c };
         }
     });
@@ -1679,11 +1680,14 @@ function interestMonth(key) {
     if (nds && Array.isArray(nds.data)) nds.data.forEach(t => {
         if (isRolloverTx(t) || !txIsPaid(t)) return;
         const c = parseFloat(t.credit) || 0;
-        if (c > 0 && INTEREST_RE.test(t.creditCat || '') && intDayOf(t) <= INTEREST_LATE_DAYS) { interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c }; }
+        if (c > 0 && INTEREST_RE.test(t.creditCat || '') && intDayOf(t) <= interestLateDays) { interest += c; if (!last_ || parseDateString(t.date) > parseDateString(last_.date)) last_ = { date: t.date, amt: c }; }
     });
+    /* records that start part-way through the month: the balance before that day is unknown and is assumed to equal the opening balance */
+    const startTx = ds.data.find(t => isRolloverTx(t) && (parseInt(String(t.date || '').slice(0, 2), 10) || 1) > 1);
+    const partialFrom = startTx ? (parseInt(String(startTx.date).slice(0, 2), 10) || 0) : 0;
     let bal = open, sum = 0;
     for (let d = 1; d <= elapsed; d++) { bal += byDay[d]; sum += bal; }
-    return { key, y, i, days, elapsed, avg: elapsed ? sum / elapsed : 0, interest, received, last: last_ };
+    return { key, y, i, days, elapsed, avg: elapsed ? sum / elapsed : 0, interest, received, last: last_, partialFrom };
 }
 
 function openInterestEntry() {
@@ -1825,7 +1829,7 @@ function renderInterest() {
         const mr = (r.avg > 0 && r.interest > 0) ? (r.interest / r.avg) * (365 / r.days) * 100 : null;
         const mm = (r.avg > 0 && r.interest > 0) ? (r.interest / r.avg) * 100 : null;
         const pm = intPrevMonth(r, yr), cc = (r.interest > 0 && pm && pm.interest > 0) ? intChange(r.interest, pm.interest) : { txt: '—', cls: '' };
-        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mm === null ? '—' : mm.toFixed(2) + '%'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
+        return `<tr><td>${esc(new Date(yr, r.i, 1).toLocaleString('en-AU', { month: 'long' }))}${r.partialFrom ? ' <span class="int-est" title="Estimate: records start on day ' + r.partialFrom + '">≈</span>' : ''}</td><td>${fmt(r.avg)}</td><td class="${r.interest > 0 ? 'text-success' : ''}">${r.interest > 0 ? fmt(r.interest) : '—'}</td><td>${mm === null ? '—' : mm.toFixed(2) + '%'}</td><td>${mr === null ? '—' : mr.toFixed(2) + '%'}</td><td class="${cc.cls}">${esc(cc.txt)}</td></tr>`;
     }).join('');
     box.innerHTML = `
         <p class="int-hero">You earned <strong>${fmt(total)}</strong> in interest in ${yr}${rate === null ? '' : `, which works out to about <strong>${rate.toFixed(2)}% a year</strong> on an average balance of <strong>${fmt(wAvg)}</strong>`}.</p>
@@ -1838,7 +1842,26 @@ function renderInterest() {
         ${intChartsHtml(yr, months.slice(Math.max(0, firstActive)), box)}
         <div class="iv-sect" style="margin-top:20px">Month by month · ${yr}</div>
         <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th>Average balance</th><th>Interest paid</th><th>Rate per month</th><th>Rate per year</th><th>Change vs previous month</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <p class="acct-note">A month with no interest is shown with a dash. If your bank pays interest monthly and a month is missing, add it so the rate stays accurate.</p>`;
+        <p class="acct-note">A month with no interest is shown with a dash. If your bank pays interest monthly and a month is missing, add it so the rate stays accurate.</p>
+        ${intEstimateNote(months)}
+        <p class="acct-note">${interestLateDays > 0 ? `Interest paid on day 1–${interestLateDays} of a month is counted in the month before (banks pay for the month that just ended).` : 'Interest is counted in the month it was paid.'} <button type="button" class="cat-link" onclick="changeInterestLateDays()">Change</button></p>`;
+}
+/* note shown when an account's records start part-way through a month, which makes that month's balance (and rate) an estimate */
+function intEstimateNote(ms) {
+    const est = ms.filter(m => m && m.partialFrom && m.avg > 0);
+    if (!est.length) return '';
+    const names = est.map(m => INT_LONG[m.i] + ' (records start on the ' + m.partialFrom + 'th)').join(', ');
+    return `<p class="acct-note">≈ <strong>Estimate:</strong> ${esc(names)}. The balance before that day is not in the app, so it is assumed to equal the opening balance. Months after it are exact.</p>`;
+}
+async function changeInterestLateDays() {
+    const v = await uiChoice('Banks usually pay interest on the 1st for the month that just ended. How many days at the start of a month should count towards the month before?\n\nThis is saved for this account only.', [
+        { text: 'Off', value: 0, kind: 'secondary' }, { text: '1 day', value: 1, kind: 'secondary' }, { text: '2 days', value: 2, kind: 'secondary' }, { text: '3 days (usual)', value: 3 }, { text: '5 days', value: 5, kind: 'secondary' }
+    ], { title: 'Interest timing' });
+    if (v === null || v === undefined) return;
+    interestLateDays = cleanLateDays(v);
+    captureActiveAccount(); saveToSupabase();
+    showView(currentView);
+    showToast(interestLateDays > 0 ? 'Interest on day 1–' + interestLateDays + ' now counts in the month before' : 'Interest now counts in the month it was paid');
 }
 
 
@@ -1851,7 +1874,7 @@ function intAllCollect(yr) {
         const d = withAccount(a.id, () => {
             ensureYearDatasetsExist(yr); syncRolloverBalances(yr);
             const ms = {};
-            for (let i = 0; i < 12; i++) { const r = interestMonth(rawMonthNames[i] + yr); if (r && r.elapsed > 0) ms[i] = { interest: r.interest, avg: r.avg, days: r.days, elapsed: r.elapsed }; }
+            for (let i = 0; i < 12; i++) { const r = interestMonth(rawMonthNames[i] + yr); if (r && r.elapsed > 0) ms[i] = { interest: r.interest, avg: r.avg, days: r.days, elapsed: r.elapsed, partialFrom: r.partialFrom }; }
             const pd = interestMonth('december' + (yr - 1));
             const prevDec = (pd && pd.elapsed > 0) ? { interest: pd.interest, avg: pd.avg, days: pd.days, elapsed: pd.elapsed } : null;
             return { id: a.id, name: a.name, type: a.type, ms, prevDec, pays: interestPayments(yr) };
@@ -2010,7 +2033,10 @@ function renderInterestAll() {
     }).reverse().join('');
     const pays = `<div class="card int-card"><div class="iv-sect" style="margin-top:0">Every interest payment, one by one · ${yr}</div><div class="int-pays">${prow}</div><p class="acct-note" style="margin:8px 0 0">Newest first. The change on each line is compared with the previous payment into the same account.</p></div>`;
 
-    box.innerHTML = hero + `<div class="int-charts">${cmp}${monthly}${growth}${table}${pays}</div>`;
+    const estAll = [];
+    A.forEach(d => { Object.keys(d.ms).forEach(k => { const m = d.ms[k]; if (m.partialFrom && m.avg > 0) estAll.push(d.name + ' – ' + INT_LONG[k] + ' (starts on the ' + m.partialFrom + 'th)'); }); });
+    const estNote = estAll.length ? `<p class="acct-note" style="margin:10px 4px 0">≈ <strong>Estimates:</strong> ${esc(estAll.join(', '))}. The balance before that day is not in the app, so it is assumed to equal the opening balance.</p>` : '';
+    box.innerHTML = hero + `<div class="int-charts">${cmp}${monthly}${growth}${table}${pays}</div>` + estNote;
 }
 
 /* ---------- SCHEDULES: payments you expect, with Missed / Due / Upcoming / Scheduled status ---------- */

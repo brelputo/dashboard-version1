@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-07-cat-trend`
+Build: `2026-12-07-trend-tools`
 
 ## Fixes included
 

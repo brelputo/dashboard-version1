@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-cat-trend';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-trend-tools';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -61,6 +61,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-07-
     let lastMonthName = "september";
     let savingsGoals = [];
     let investGoal = { target: 0, date: '' }; // optional goal for the Investments page
+    let interestLateDays = 3; // interest the bank pays on day 1..N of a month is counted in the month before (0 = off)
     let investValue = { amount: 0, date: '' }; // optional current market value for the Investments page
     let subscriptions = [];
     let schedules = [];   // scheduled payments (Schedules page)
