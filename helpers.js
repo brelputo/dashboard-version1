@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-07-trend-tools';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-08-review-fixes';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -212,6 +212,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
     function isInternalTransferTx(t) { return !!(t && (t.xfer || t.xferFrom)); }
     function isReportableTx(t) { return !!t && !isRolloverTx(t) && !isInternalTransferTx(t); }
     function isRolloverTx(t) {
+        if (t.xfer || t.xferFrom) return false;   // a linked transfer is never an opening-balance row, whatever its description says
         const d = (t.desc || '').toLowerCase();
         return d.includes('previous period') || d.includes('starting balance') ||
             (d.trim() === 'opening balance' && String(t.method || '').trim().toLowerCase() === 'transfer') ||
@@ -323,6 +324,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
         else quietSaveTimer = setTimeout(() => setSyncStatus(''), 15000);
     }
 
+    function dismissToast() { clearTimeout(toastTimer); const t = document.getElementById('toast'); if (t) t.className = ''; }
     function showToast(message, isError = false, action = null) {
         const toast = document.getElementById('toast');
         toast.textContent = message;

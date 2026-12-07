@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07-trend-tools';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-08-review-fixes';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -705,7 +705,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
     function copySelectedToNextMonth() {
         const key = activeMonthKey;
         const ds = datasets[key];
-        const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t)) : [];
+        const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t) && !isMirrorLine(t)) : [];   // received transfer lines are skipped: copying them would double the money
         if (!picked.length) { showToast('Tick the lines you want to copy first', true); return; }
         const nextKey = ovShiftKey(key, 1);
         const p = ovParseKey(nextKey);
@@ -879,7 +879,11 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
             const oldKey = oldSig.split('|')[0];
             Object.keys(recurringApplied || {}).forEach(k => {
                 const arr = recurringApplied[k];
-                if (Array.isArray(arr) && arr.some(x => String(x).split('|')[0] === oldKey) && !arr.includes(newSig)) arr.push(newSig);
+                /* auto-add records the day clamped to the month length (e.g. 30 in June), so record the new version the same way */
+                const pk = (typeof ovParseKey === 'function') ? ovParseKey(k) : null;
+                const dayHere = pk ? Math.min(day, new Date(pk.year, pk.idx + 1, 0).getDate()) : day;
+                const sigHere = sigOf(desc, amount, dayHere);
+                if (Array.isArray(arr) && arr.some(x => String(x).split('|')[0] === oldKey)) { if (!arr.includes(newSig)) arr.push(newSig); if (!arr.includes(sigHere)) arr.push(sigHere); }
             });
             recurringTemplates[recEditIndex] = { desc, category: cat, amount, day };
             recResetForm();
@@ -1163,7 +1167,8 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-07
 
     function duplicateTransaction(index) {
         let txToCopy = datasets[activeMonthKey].data[index];
-        if (!txToCopy || blockMirrorEdit(txToCopy)) return;   // copying the receiving side of a transfer would double the money
+        if (!txToCopy || blockMirrorEdit(txToCopy)) return;
+        if (isRolloverTx(txToCopy)) { showToast('Opening balance lines cannot be copied (the balance would double). Edit the amount instead.', true); return; }   // copying the receiving side of a transfer would double the money
         let newTx = JSON.parse(JSON.stringify(txToCopy));
         newTx.paid = "NO";
         datasets[activeMonthKey].data.splice(index + 1, 0, newTx);

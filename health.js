@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-07-trend-tools';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-08-review-fixes';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-07-trend-tools">
+<html lang="en" data-build="2026-12-08-review-fixes">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -559,7 +559,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
                 <span>Health check</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-07-trend-tools</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-08-review-fixes</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -1479,7 +1479,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-07-trend-tools', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-08-review-fixes', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark', 'uiConfirm', 'uiPrompt', 'uiAlert', 'uiChoice'];

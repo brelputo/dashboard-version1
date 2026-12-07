@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-07-trend-tools';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-08-review-fixes';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -2259,7 +2259,13 @@ function renderInterestAll() {
             toAccount = document.getElementById('sm-dest').value;
             if (!accounts.some(a => a.id === toAccount && a.id !== activeAccountId)) { showToast('Pick the account to send the money to', true); return; }
         }
-        const rec = { name, payee, amount, kind, cycle, nextDate: date, anchor: d.getDate(), category: kind === 'transfer' ? '' : document.getElementById('sm-cat').value, toAccount, active: true };
+        /* keep the original day of the month: a date clamped to the 28th must not turn a month-end schedule into a 28th schedule */
+        let anchor = d.getDate();
+        const dimOf = x => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+        const prevS = editingSchedId ? schedules.find(x => x.id === editingSchedId) : null;
+        if (prevS && prevS.anchor > anchor && anchor === Math.min(prevS.anchor, dimOf(d))) anchor = prevS.anchor;
+        else if (!editingSchedId && schedFromTx && !schedFromTx.dateTouched) { const sd = parseIso(schedFromTx.iso); if (sd) anchor = sd.getDate(); }
+        const rec = { name, payee, amount, kind, cycle, nextDate: date, anchor, category: kind === 'transfer' ? '' : document.getElementById('sm-cat').value, toAccount, active: true };
         if (editingSchedId) {
             const s = schedules.find(x => x.id === editingSchedId);
             if (s) { rec.active = s.active !== false; Object.assign(s, rec); }
@@ -2406,7 +2412,11 @@ function renderInterestAll() {
         if (!nx) return '';
         const rec = { name: o.desc, payee: '', amount: o.amount, kind: o.kind, cycle: o.cycle, nextDate: isoDate(nx), anchor: d.getDate(), category: o.cat || '', toAccount: o.toAccount || '', active: true };
         const same = schedules.find(s => String(s.name).trim().toLowerCase() === o.desc.trim().toLowerCase() && s.kind === o.kind);
-        if (same) { Object.assign(same, rec, { id: same.id, name: same.name, payee: same.payee || '' }); }
+        if (same) {
+            /* updating must not resume a paused schedule or move its next date backwards (that could post old months again) */
+            const keepActive = same.active !== false, keepNext = same.nextDate && same.nextDate > rec.nextDate ? same.nextDate : rec.nextDate;
+            Object.assign(same, rec, { id: same.id, name: same.name, payee: same.payee || '', active: keepActive, nextDate: keepNext });
+        }
         else schedules.push(Object.assign({ id: newId() }, rec));
         return `${same ? 'Schedule updated' : 'Added to Schedules'}: "${o.desc}" repeats ${SCHED_CYCLES[o.cycle].toLowerCase()}, next ${toAUFormat(rec.nextDate)}`;
     }

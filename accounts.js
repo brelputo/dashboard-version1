@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-07-trend-tools';
+window.__build = window.__build || {}; window.__build['accounts.js'] = '2026-12-08-review-fixes';
 /* ACCOUNTS: several separate accounts (e.g. Day by Day, Savings, Other bank), a switcher in the header,
    transfers between accounts, and the "All Accounts" overview page.
    How it works: the rest of the app always works on the ACTIVE account through the shared variables (datasets, categories, ...).
@@ -170,6 +170,7 @@ function onAccountDropdown(v) {
 function switchAccount(id) {
     if (!accounts.some(a => a.id === id)) return;
     if (id === activeAccountId) { if (currentView === 'accounts') showView('dashboard'); else updateAccountUi(); return; }
+    dismissToast();   // an Undo button must never be clicked after the account has changed underneath it
     captureActiveAccount();
     applyAccount(id);
     selectedTx.clear(); ledgerCat = ''; ledgerMethod = ''; currentFilter = 'all'; subCandidates = []; globalHits = [];
@@ -229,6 +230,7 @@ async function deleteAccount(id) {
     showToast('Deleted "' + a.name + '"');
 }
 function switchAccountAfterDelete() {
+    dismissToast();
     applyAccount(accounts[0].id);
     selectedTx.clear(); ledgerCat = ''; ledgerMethod = ''; subCandidates = [];
     ensureYearDatasetsExist(selectedYear);
