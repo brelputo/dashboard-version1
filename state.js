@@ -3,7 +3,8 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-08-
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
     /* ------------------------------------------------------------------
-       DATABASE SAFETY NOTE (checked 23 Nov 2026)
+       DATABASE SAFETY NOTE (checked 23 Nov 2026, and checked again by the owner in the Supabase Policies page on 8 Dec 2026:
+       RLS on, policy "own row only" on user_finances, applied to authenticated, command ALL, exactly as described below)
        The key below is a "publishable" key. It is meant to be visible in the page, so seeing it here is normal and not a leak.
        What keeps your data safe is the lock inside Supabase, and it was checked and is CORRECT:
          - Table: user_finances, with Row Level Security (RLS) switched ON.
