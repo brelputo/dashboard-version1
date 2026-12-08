@@ -39,12 +39,8 @@ The regression suite covers financial calculations, paid/pending handling, rollo
 
 The supplied JSON backup was also loaded into the dashboard logic and audited in memory. No cloud account was connected, no Supabase data was changed, and the backup file is not included in this ZIP.
 
-A full browser end-to-end test, live Supabase authentication/sync test, and verification against live bank balances have not been performed. Therefore this build has passed the checks listed above, but cannot honestly be described as guaranteed bug-free in every browser or live environment.
+The browser end-to-end tests run in the separate test kit against a stand-in for Supabase. A live Supabase authentication/sync test and verification against live bank balances are done by hand by the owner, not by the scripts. Therefore this build has passed the checks listed above, but cannot honestly be described as guaranteed bug-free in every browser or live environment.
 
-## Browser UI smoke test (optional)
+## Browser tests
 
-With Python 3, `selenium`, and Chrome/Chromium installed:
-
-```bash
-python3 test_ui.py
-```
+The browser end-to-end tests (Playwright with a stand-in for Supabase, run on real-shaped backups) are kept in the separate test kit (`dashboard-test-kit.zip`, run with `python3 run_all.py <app folder>`), not in this folder. The old optional `test_ui.py` Selenium script has been removed.
