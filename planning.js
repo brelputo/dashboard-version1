@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-10-insights-help';
 /* PLANNING: savings goals, subscriptions, the cash-flow forecast and the Investments page.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -563,16 +563,16 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
         return !!nm && schedules.some(sc => sc.active !== false && sc.kind === 'out' && String(sc.name || '').toLowerCase().trim() === nm);
     }
     // true when the ledger already holds this schedule's occurrence (same name and amount, near that date), paid or not
-    function ledgerHasScheduleOccurrence(sc, occ) {
+    function ledgerFindScheduleOccurrence(sc, occ) {
         const names = [String(sc.name || '').toLowerCase().trim(), String(sc.payee || '').toLowerCase().trim()].filter(Boolean);
-        if (!names.length || !occ) return false;
+        if (!names.length || !occ) return null;
         const tol = { weekly: 3, fortnightly: 6, monthly: 12, quarterly: 40, yearly: 150, once: 12 }[sc.cycle] || 12;
         const out = sc.kind !== 'in';
         for (let off = -1; off <= 1; off++) {
             const md = new Date(occ.getFullYear(), occ.getMonth() + off, 1);
             const ds = datasets[monthKeyOfDate(md)];
             if (!ds || !Array.isArray(ds.data)) continue;
-            const hit = ds.data.some(t => {
+            const hit = ds.data.find(t => {
                 if (isRolloverTx(t) || t.xferFrom) return false;
                 // A transfer schedule can only be satisfied by an explicitly linked transfer
                 // to its exact destination. Legacy/unlinked transfer-looking rows are ambiguous
@@ -587,10 +587,12 @@ window.__build = window.__build || {}; window.__build['planning.js'] = '2026-12-
                 const dt = parseTxDate(t.date);
                 return dt ? Math.abs(daysBetween(dt, occ)) <= tol : false;
             });
-            if (hit) return true;
+            if (hit) return hit;
         }
-        return false;
+        return null;
     }
+    function ledgerHasScheduleOccurrence(sc, occ) { return !!ledgerFindScheduleOccurrence(sc, occ); }
+
     function ledgerHasSubOccurrence(sub, occ) {
         const nm = String(sub.name || '').toLowerCase().trim();
         if (!nm) return false;
@@ -2071,10 +2073,17 @@ function renderInterestAll() {
         s.nextDate = isoDate(nx);
         return 'moved';
     }
+    /* display only: this schedule's next date is already in Transactions (same name and amount), so nothing is left to post.
+       Returns the matching line or null. It never changes any data, and the auto-add / Post logic is unchanged. */
+    function schedCoveredBy(s) {
+        if (!s || s.active === false || s.kind === 'transfer') return null;
+        const d = parseIso(s.nextDate);
+        return d ? ledgerFindScheduleOccurrence(s, d) : null;
+    }
     function schedOpenCount() {
         const t = startOfToday();
         let n = 0, late = 0;
-        schedules.forEach(s => { const k = schedStatus(s, t).key; if (k === 'missed') { n++; late++; } else if (k === 'due') n++; });
+        schedules.forEach(s => { if (schedCoveredBy(s)) return; const k = schedStatus(s, t).key; if (k === 'missed') { n++; late++; } else if (k === 'due') n++; });
         return { n, late };
     }
     function updateSchedBadge() {
@@ -2111,12 +2120,16 @@ function renderInterestAll() {
             const dest = s.kind === 'transfer' ? accounts.find(a => a.id === s.toAccount) : null;
             const acct = s.kind === 'transfer' ? `${esc(acctName)} → ${esc(dest ? dest.name : '(deleted account)')}` : esc(acctName);
             const sign = s.kind === 'in' ? 'text-success' : s.kind === 'transfer' ? 'sched-amt-xfer' : 'text-danger';
+            const cov = schedCoveredBy(s);
+            const badge = cov
+                ? `<span class="sch-badge covered" title="${esc('A matching line is already in Transactions (' + (cov.desc || '') + ', ' + cov.date + ', ' + (String(cov.paid || '').toLowerCase() === 'yes' ? 'Paid' : 'Pending') + '). Nothing will be added twice; the schedule moves on by itself.')}">✓ Already in Transactions</span>`
+                : `<span class="sch-badge ${st.key}">${st.key === 'missed' ? '⛔ ' : st.key === 'due' ? '⚠ ' : ''}${st.label}</span>`;
             return `<tr class="${st.key === 'paused' ? 'sub-row-paused' : ''}" data-sid="${esc(s.id)}">
                 <td style="font-weight:600;">${esc(s.name)}</td>
                 <td>${s.payee ? esc(s.payee) : '<span class="sched-none">None</span>'}</td>
                 <td>${acct}</td>
                 <td>${d ? esc(toAUFormat(s.nextDate)) : '--'}</td>
-                <td><span class="sch-badge ${st.key}">${st.key === 'missed' ? '⛔ ' : st.key === 'due' ? '⚠ ' : ''}${st.label}</span></td>
+                <td>${badge}</td>
                 <td class="col-num ${sign}">${fmt(s.amount)}</td>
                 <td style="text-align:center;">${s.cycle && s.cycle !== 'once' ? '<span class="sched-tick" title="' + esc(SCHED_CYCLES[s.cycle] || '') + '">✓</span>' : ''}</td>
                 <td class="col-action"><button type="button" class="sched-more" aria-label="More" data-id="${esc(s.id)}" onclick="openSchedMenu(this.dataset.id, this)">⋯</button></td>

@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-10-insights-help';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -16,6 +16,10 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-08-
        If you ever create a new table or a new Supabase project, set up the same lock again before using it.
        Re-check: Supabase > SQL Editor > run  select rowsecurity from pg_tables where tablename = 'user_finances';  (it must say true).
        ------------------------------------------------------------------ */
+    /* Sign-up screen: false = the "Create an account" link is hidden (only you, added by hand in Supabase, can sign in).
+       Set to true only when you want other people to be able to register. Supabase also has its own switch:
+       Authentication > Sign In / Providers > "Allow new users to sign up". Both must be on for sign-up to work. */
+    const SIGNUP_ENABLED = false;
     const SUPABASE_URL = "https://utozececqvxippnerfrl.supabase.co";
     const SUPABASE_KEY = "sb_publishable_fAgjUuJkZ4LPA7LLucfe3g_UAfpW88K";
     let supabaseClient = null;
@@ -152,6 +156,7 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-08-
         networth:      { pane: 'networth-view',      month: true },
         interest:      { pane: 'interest-view',      month: false },
         interestall:   { pane: 'interestall-view',   month: false },
+        insights:      { pane: 'insights-view',      month: false },
         accounts:      { pane: 'accounts-view',      month: false, year: false },
         review:        { pane: 'review-view',        month: false },
         multiyear:     { pane: 'multi-year-view',    month: false, year: false },

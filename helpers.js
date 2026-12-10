@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-10-insights-help';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -39,6 +39,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
             inp.value = o.input.value == null ? '' : String(o.input.value);
             inp.placeholder = o.input.placeholder || '';
             inp.setAttribute('inputmode', o.input.inputmode || 'text');
+            inp.setAttribute('type', o.input.type === 'password' ? 'password' : 'text');
         }
         const box = document.getElementById('ui-dlg-actions'); box.textContent = '';
         (o.buttons || [{ text: 'OK', value: true, kind: 'primary' }]).forEach((b, i) => {
@@ -86,7 +87,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-0
     }
     function uiPrompt(message, o) {
         o = o || {};
-        return uiDialog({ kind: 'prompt', title: o.title || 'Enter a value', message, input: { label: o.label || '', value: o.value, placeholder: o.placeholder, inputmode: o.inputmode },
+        return uiDialog({ kind: 'prompt', title: o.title || 'Enter a value', message, input: { label: o.label || '', value: o.value, placeholder: o.placeholder, inputmode: o.inputmode, type: o.type },
             buttons: [{ text: o.cancelText || 'Cancel', value: false, kind: 'secondary' }, { text: o.okText || 'OK', value: true }], dismiss: null, fallback: null });
     }
     /* uiChoice: several named buttons. Returns the chosen value, or null when closed without choosing (Esc, backdrop, lock). o.locked = Esc/backdrop do nothing. */

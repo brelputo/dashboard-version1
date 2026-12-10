@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-insights-help';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -559,6 +559,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-08-
             case 'accounts': renderAccountsView(); return;
             case 'interest': renderInterest(); return;
             case 'interestall': renderInterestAll(); return;
+            case 'insights': renderInsights(); return;
         }
         syncRolloverBalances();
         renderTransactions();
@@ -574,6 +575,246 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-08-
     function ctOpenMonthCat(key, cat) {
         if (!goToMonth(key)) return;
         openCategoryInLedger(cat);
+    }
+
+
+    /* =====================================================================
+       INSIGHTS: plain-language observations worked out from your own numbers.
+       Fixed rules only (no AI, nothing leaves the computer). Not financial advice.
+       computeInsights(today) -> [{ level: 'warn'|'good'|'info', icon, title, text, acct, acctId, view }]
+       ===================================================================== */
+    const INS_RULES = { risePct: 0.20, riseMin: 30, paceMinDay: 7, bufferWarnMonths: 1, bufferGoodMonths: 3, rateGapPts: 1.0, rateMinBalance: 500, goodSavingsRate: 0.20, lowSavingsRate: 0.10 };
+
+    /* everything the rules need from ONE account (must be called inside withAccount) */
+    function insAccountFacts(today) {
+        const yr = today.getFullYear(), curKey = monthKeyOfDate(today);
+        ensureYearDatasetsExist(String(yr)); syncRolloverBalances(yr);
+        const f = { budgets: [], months: [], interest: null, balance: 0, subsMonthly: 0, goals: [], forecast: null };
+        const cur = getMonthFinancials(curKey);
+        f.balance = cur.currentBalance;
+        f.cur = { income: cur.reportIncome, expense: cur.reportExpense };
+        /* the 4 months before this one, newest first: spending by category and totals */
+        for (let k = 1; k <= 6; k++) {
+            const md = new Date(today.getFullYear(), today.getMonth() - k, 1), key = monthKeyOfDate(md);
+            const ds = datasets[key];
+            if (!ds || !Array.isArray(ds.data) || !ds.data.length) { f.months.push({ key, md, exists: false }); continue; }
+            const fin = getMonthFinancials(key), sp = spendByCategory(key, 0);
+            f.months.push({ key, md, exists: true, income: fin.reportIncome, expense: fin.reportExpense, map: sp.map });
+        }
+        /* budgets for this month: spent so far vs limit */
+        const sp = spendByCategory(curKey, 0);
+        Object.keys(sp.map).forEach(cat => {
+            const limit = Number(getCategoryBudgetForMonth(cat, curKey)) || 0;
+            if (limit > 0) f.budgets.push({ cat, limit, spent: sp.map[cat] });
+        });
+        /* latest interest rate (newest month in the last 4 that actually paid interest) */
+        for (let k = 0; k <= 4 && !f.interest; k++) {
+            const md = new Date(today.getFullYear(), today.getMonth() - k, 1), r = interestMonth(monthKeyOfDate(md));
+            if (r && r.interest > 0 && r.avg > 0) f.interest = { rate: r.interest / r.avg * (365 / r.days) * 100, avg: r.avg, interest: r.interest, key: r.key };
+        }
+        subscriptions.forEach(s => { if (s.active && !scheduleCoversSub(s)) f.subsMonthly += subMonthlyCost(s); });
+        f.goals = savingsGoals.map(g => ({ name: g.name, target: Number(g.target) || 0, saved: Number(g.saved) || 0, monthly: Number(g.monthlyContribution) || 0, deadline: g.deadline || '' }));
+        try { f.forecast = buildForecast(30); } catch (_) { f.forecast = null; }
+        return f;
+    }
+
+    function computeInsights(today) {
+        today = today || startOfToday();
+        const out = [];
+        const add = (o) => out.push(Object.assign({ level: 'info', icon: '💡', view: '' }, o));
+        const dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(), day = today.getDate();
+        const R = INS_RULES;
+        const facts = [];
+        accounts.forEach(a => {
+            try { const f = withAccount(a.id, () => insAccountFacts(today)); if (f) { f.id = a.id; f.name = a.name; facts.push(f); } }
+            catch (e) { console.warn('Insights: could not read account', a.name, e); }
+        });
+        const tag = f => ({ acct: f.name, acctId: f.id });
+
+        /* 1. budgets: over already, or on pace to go over */
+        facts.forEach(f => f.budgets.forEach(b => {
+            if (b.spent > b.limit) {
+                add(Object.assign(tag(f), { level: 'warn', icon: '🚨', view: 'budgets', title: `${b.cat} is over budget`, text: `You have spent ${fmt(b.spent)} of your ${fmt(b.limit)} budget this month (${fmt(b.spent - b.limit)} over).` }));
+            } else if (day >= R.paceMinDay) {
+                const proj = b.spent / day * dim;
+                if (proj > b.limit * 1.05) add(Object.assign(tag(f), { level: 'warn', icon: '⏱️', view: 'budgets', title: `${b.cat} is on pace to go over`, text: `${fmt(b.spent)} spent after ${day} days of ${dim}. At this pace the month ends near ${fmt(proj)}, against a ${fmt(b.limit)} budget.` }));
+            }
+        }));
+
+        /* 2. categories rising or falling: last full month against the 3 months before it */
+        facts.forEach(f => {
+            const m = f.months;
+            if (!m[0] || !m[0].exists) return;
+            const prior = m.slice(1, 4).filter(x => x.exists);
+            if (prior.length < 2) return;
+            const rises = [], falls = [];
+            Object.keys(m[0].map).forEach(cat => {
+                const last = m[0].map[cat];
+                const past = prior.map(x => x.map[cat] || 0).filter(v => v > 0);
+                if (past.length < 2) return;
+                const avg = past.reduce((a, b) => a + b, 0) / past.length, diff = last - avg;
+                if (diff >= R.riseMin && last >= avg * (1 + R.risePct)) rises.push({ cat, last, avg, diff });
+                else if (-diff >= R.riseMin && last <= avg * (1 - R.risePct)) falls.push({ cat, last, avg, diff });
+            });
+            const mn = m[0].md.toLocaleString('en-AU', { month: 'long' });
+            rises.sort((a, b) => b.diff - a.diff).slice(0, 3).forEach(r => add(Object.assign(tag(f), { level: 'warn', icon: '📈', view: 'cattrend', title: `${r.cat} is rising`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} over the 3 months before (${fmt(r.diff)} more, +${Math.round(r.diff / r.avg * 100)}%).` })));
+            falls.sort((a, b) => a.diff - b.diff).slice(0, 2).forEach(r => add(Object.assign(tag(f), { level: 'good', icon: '📉', view: 'cattrend', title: `${r.cat} is down`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} (${fmt(-r.diff)} less, -${Math.round(-r.diff / r.avg * 100)}%).` })));
+        });
+
+        /* 3. savings rate across all accounts, last full month */
+        const lm = facts.filter(f => f.months[0] && f.months[0].exists);
+        if (lm.length) {
+            const inc = lm.reduce((a, f) => a + f.months[0].income, 0), exp = lm.reduce((a, f) => a + f.months[0].expense, 0);
+            const mn = lm[0].months[0].md.toLocaleString('en-AU', { month: 'long' });
+            if (inc > 0) {
+                const rate = (inc - exp) / inc;
+                const t = `${mn}: income ${fmt(inc)}, spending ${fmt(exp)} (transfers between your own accounts are not counted).`;
+                if (rate < 0) add({ level: 'warn', icon: '⚠️', view: 'trend', title: `You spent more than you earned in ${mn}`, text: `${t} That is ${fmt(exp - inc)} more going out than coming in.` });
+                else if (rate < R.lowSavingsRate) add({ level: 'info', icon: '🪙', view: 'trend', title: `Savings rate was ${Math.round(rate * 100)}% in ${mn}`, text: `${t} Many people aim for 10–20% or more.` });
+                else if (rate >= R.goodSavingsRate) add({ level: 'good', icon: '🌱', view: 'trend', title: `You kept ${Math.round(rate * 100)}% of your income in ${mn}`, text: `${t} That is a strong savings rate.` });
+                else add({ level: 'info', icon: '🪙', view: 'trend', title: `Savings rate was ${Math.round(rate * 100)}% in ${mn}`, text: t });
+            }
+        }
+
+        /* 4. cash buffer: all balances against average monthly spending */
+        const spendMonths = [];
+        facts.forEach(f => f.months.slice(0, 3).forEach((x, i) => { if (x.exists) { spendMonths[i] = (spendMonths[i] || 0) + x.expense; } }));
+        const sm = spendMonths.filter(v => v !== undefined && v > 0);
+        if (sm.length) {
+            const avgSpend = sm.reduce((a, b) => a + b, 0) / sm.length, total = facts.reduce((a, f) => a + f.balance, 0);
+            const months = total / avgSpend;
+            const t = `Your accounts hold ${fmt(total)} in total and you spend about ${fmt(avgSpend)} a month (average of the last ${sm.length} full month${sm.length > 1 ? 's' : ''}). That covers about ${months.toFixed(1)} months. This includes money set aside for goals.`;
+            if (months < R.bufferWarnMonths) add({ level: 'warn', icon: '🛟', view: 'networth', title: 'Your cash would last less than a month', text: t + ' A common guide is to keep 3–6 months of spending available.' });
+            else if (months < R.bufferGoodMonths) add({ level: 'info', icon: '🛟', view: 'networth', title: `Your cash covers about ${months.toFixed(1)} months`, text: t + ' A common guide is 3–6 months.' });
+            else add({ level: 'good', icon: '🛟', view: 'networth', title: `Your cash covers about ${months.toFixed(1)} months`, text: t });
+        }
+
+        /* 5. upcoming bills against the balance (next 30 days, per account) */
+        facts.forEach(f => {
+            const fc = f.forecast;
+            if (!fc) return;
+            if (fc.firstNeg) add(Object.assign(tag(f), { level: 'warn', icon: '📅', view: 'forecast', title: 'Balance could go below zero', text: `Based on your pending lines, schedules and subscriptions, the balance is forecast to drop below $0 around ${fmtDayLong(fc.firstNeg.date)} (lowest point ${fmt(fc.low.balance)} on ${fmtDay(fc.low.date)}). Move money in before then.` }));
+        });
+
+        /* 6. interest: a much better rate in another account */
+        const rated = facts.filter(f => f.interest);
+        rated.forEach(lo => {
+            const best = rated.filter(h => h.id !== lo.id && h.interest.rate - lo.interest.rate >= R.rateGapPts).sort((a, b) => b.interest.rate - a.interest.rate)[0];
+            if (!best || lo.interest.avg < R.rateMinBalance) return;
+            const gain = Math.min(1000, lo.interest.avg) * (best.interest.rate - lo.interest.rate) / 100;
+            add({ level: 'info', icon: '💸', view: 'interestall', title: `${best.name} pays more interest than ${lo.name}`, text: `${lo.name} earned about ${lo.interest.rate.toFixed(2)}% a year on an average ${fmt(lo.interest.avg)}, while ${best.name} earned ${best.interest.rate.toFixed(2)}%. Every ${fmt(Math.min(1000, lo.interest.avg))} moved would earn about ${fmt(gain)} more a year. Check the bank's conditions first: bonus rates often need regular deposits.` });
+        });
+
+        /* 7. subscriptions */
+        const subs = facts.reduce((a, f) => a + f.subsMonthly, 0);
+        if (subs > 0) add({ level: 'info', icon: '🔁', view: 'subscriptions', title: `Subscriptions cost ${fmt(subs)} a month`, text: `That is about ${fmt(subs * 12)} a year across your active subscriptions. Worth a look for any you no longer use.` });
+
+        /* 8. goals: is the monthly saving enough for the target date? */
+        facts.forEach(f => f.goals.forEach(g => {
+            const rem = g.target - g.saved;
+            if (g.target <= 0 || rem <= 0 || !g.deadline) return;
+            const dl = parseIso(g.deadline);
+            if (!dl) return;
+            if (dl < today) { add(Object.assign(tag(f), { level: 'warn', icon: '🎯', view: 'goals', title: `Goal "${g.name}" is past its date`, text: `${fmt(rem)} is still to save and the target date (${fmtDay(dl)} ${dl.getFullYear()}) has passed.` })); return; }
+            const monthsLeft = Math.max(1, (dl - today) / 86400000 / 30.4375), need = rem / monthsLeft;
+            if (g.monthly < need * 0.95) add(Object.assign(tag(f), { level: 'warn', icon: '🎯', view: 'goals', title: `Goal "${g.name}" needs more each month`, text: `${fmt(rem)} left to save by ${fmtDay(dl)} ${dl.getFullYear()} means about ${fmt(need)} a month. You are putting in ${fmt(g.monthly)}.` }));
+            else add(Object.assign(tag(f), { level: 'good', icon: '🎯', view: 'goals', title: `Goal "${g.name}" is on track`, text: `${fmt(rem)} left, about ${fmt(need)} a month needed, and you are saving ${fmt(g.monthly)}.` }));
+        }));
+
+        computeInsights.lastFacts = facts;
+        const order = { warn: 0, info: 1, good: 2 };
+        return out.map((o, i) => Object.assign(o, { _i: i })).sort((a, b) => (order[a.level] - order[b.level]) || (a._i - b._i));
+    }
+
+
+    /* the "at a glance" part: big numbers, 6-month chart, top categories (all accounts together) */
+    const insHelp = (txt, label) => `<button type="button" class="help" data-help="${esc(txt)}" aria-label="What is ${esc(label)}?">?</button>`;
+    function insSummaryHtml(facts, today, list) {
+        if (!facts || !facts.length) return '';
+        const total = facts.reduce((a, f) => a + f.balance, 0);
+        const monthName = d => d.toLocaleString('en-AU', { month: 'short' });
+        /* 6 months, oldest first */
+        const hist = [];
+        for (let i = 5; i >= 0; i--) {
+            let inc = 0, exp = 0, has = false, md = null;
+            facts.forEach(f => { const m = f.months[i]; if (m) { md = m.md; if (m.exists) { has = true; inc += m.income; exp += m.expense; } } });
+            hist.push({ md, has, inc, exp });
+        }
+        const last = hist[hist.length - 1];
+        const curInc = facts.reduce((a, f) => a + f.cur.income, 0), curExp = facts.reduce((a, f) => a + f.cur.expense, 0);
+        const withData = hist.filter(h => h.has && h.exp > 0);
+        const avgSpend = withData.slice(-3).length ? withData.slice(-3).reduce((a, h) => a + h.exp, 0) / withData.slice(-3).length : 0;
+        const cover = avgSpend > 0 ? total / avgSpend : null;
+        const tile = (label, val, note, cls, help) => `<div class="ins-tile"><div class="ins-tile-l">${label}${help ? insHelp(help, label) : ''}</div><div class="ins-tile-v ${cls || ''}">${val}</div><div class="ins-tile-n">${note}</div></div>`;
+        let html = '<div class="ins-tiles">';
+        html += tile('Total in your accounts', fmt(total), facts.length + ' account' + (facts.length > 1 ? 's' : '') + ', today', '', 'Today\'s balance of all your accounts added together. Only lines marked Paid count.');
+        html += tile(today.toLocaleString('en-AU', { month: 'long' }) + ' so far', fmt(curInc - curExp), 'in ' + fmt(curInc) + ' · out ' + fmt(curExp), (curInc - curExp) < 0 ? 'neg' : 'pos', 'Money in minus money out for this month so far, including lines still marked Pending. Transfers between your own accounts are not counted.');
+        if (last.has && last.inc > 0) { const r = Math.round((last.inc - last.exp) / last.inc * 100); html += tile('Kept last month', r + '%', monthName(last.md) + ': ' + fmt(last.inc - last.exp) + ' of ' + fmt(last.inc), r < 0 ? 'neg' : (r >= 20 ? 'pos' : ''), 'The share of last month\'s income that you did not spend: (income minus spending) divided by income. 20% or more is strong. Below 0% means you spent more than you earned.'); }
+        if (cover !== null) html += tile('Cash cover', cover.toFixed(1) + ' months', 'at ' + fmt(avgSpend) + ' a month', cover < 1 ? 'neg' : (cover >= 3 ? 'pos' : ''), 'How many months your total balance would last at your average monthly spending (the last 3 full months). 3 to 6 months is a common safety guide. It includes money you have set aside for goals.');
+        html += '</div>';
+        /* headline */
+        const n = l => list.filter(i => i.level === l).length;
+        html += `<div class="ins-head"><span class="ins-pill warn">${n('warn')} need attention</span><span class="ins-pill info">${n('info')} worth knowing</span><span class="ins-pill good">${n('good')} going well</span></div>`;
+        /* chart */
+        const max = Math.max(1, ...hist.map(h => Math.max(h.inc, h.exp)));
+        if (withData.length >= 2) {
+            html += '<div class="card ins-chartcard"><div class="ins-sec">Money in and out, last 6 months' + insHelp('Green is money in and red is money out for each of the last 6 months. The small figure under each month is what you kept (+) or overspent (-). Hover a month for the exact amounts. Transfers between your own accounts are not counted.', 'Money in and out') + '</div><div class="ins-chart">' + hist.map(h => {
+                if (!h.has) return `<div class="ins-col"><div class="ins-bars"></div><div class="ins-mn">${h.md ? monthName(h.md) : ''}</div></div>`;
+                const kept = h.inc - h.exp;
+                return `<div class="ins-col" title="${esc(monthName(h.md))}: in ${esc(fmt(h.inc))}, out ${esc(fmt(h.exp))}"><div class="ins-bars"><div class="ins-bar in" style="height:${Math.round(h.inc / max * 100)}%"></div><div class="ins-bar out" style="height:${Math.round(h.exp / max * 100)}%"></div></div><div class="ins-mn">${monthName(h.md)}</div><div class="ins-kept ${kept < 0 ? 'neg' : 'pos'}">${kept < 0 ? '-' : '+'}$${Math.round(Math.abs(kept)).toLocaleString('en-AU')}</div></div>`;
+            }).join('') + '</div><div class="ins-legend"><span><i class="in"></i>Money in</span><span><i class="out"></i>Money out</span><span class="ins-legend-n">Transfers between your own accounts are not counted.</span></div></div>';
+        }
+        /* top categories last month vs usual */
+        const lastMonthIdx = 0, cats = {};
+        facts.forEach(f => {
+            const m0 = f.months[lastMonthIdx];
+            if (!m0 || !m0.exists) return;
+            Object.keys(m0.map).forEach(c => { cats[c] = (cats[c] || 0) + m0.map[c]; });
+        });
+        const top = Object.keys(cats).filter(c => cats[c] > 0).sort((a, b) => cats[b] - cats[a]).slice(0, 6);
+        if (top.length) {
+            const tmax = cats[top[0]], mname = facts[0].months[0].md.toLocaleString('en-AU', { month: 'long' }), totalSp = Object.keys(cats).reduce((a, c) => a + cats[c], 0);
+            html += `<div class="card ins-chartcard"><div class="ins-sec">Where ${esc(mname)}'s money went${insHelp('Your biggest spending categories last month, with each one\'s share of the total. A red arrow up or green arrow down appears when a category is well above or below its usual amount (the average of the 3 months before).', 'Where the money went')}</div>` + top.map(c => {
+                let usualTxt = '';
+                const perMonth = [1, 2, 3].map(i => { let t = 0, ex = false; facts.forEach(f => { const x = f.months[i]; if (x && x.exists) { ex = true; t += x.map[c] || 0; } }); return ex && t > 0 ? t : null; }).filter(v => v !== null);
+                if (perMonth.length >= 2) { const avg = perMonth.reduce((a, b) => a + b, 0) / perMonth.length, d = cats[c] - avg; if (Math.abs(d) >= 30 && Math.abs(d) >= avg * 0.2) usualTxt = `<span class="ins-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${esc(fmt(Math.abs(d)))} vs usual</span>`; }
+                return `<div class="ins-catrow"><div class="ins-catname">${esc(c)}</div><div class="ins-catbar"><div style="width:${Math.max(2, Math.round(cats[c] / tmax * 100))}%"></div></div><div class="ins-catamt">${esc(fmt(cats[c]))}<small>${Math.round(cats[c] / totalSp * 100)}%</small></div>${usualTxt}</div>`;
+            }).join('') + '</div>';
+        }
+        return html;
+    }
+
+    function renderInsights() {
+        const box = document.getElementById('insights-body'), sub = document.getElementById('insights-sub');
+        if (!box) return;
+        const today = startOfToday();
+        if (sub) sub.textContent = 'All accounts · ' + today.getDate() + ' ' + today.toLocaleString('en-AU', { month: 'long' }) + ' ' + today.getFullYear();
+        let list;
+        try { list = computeInsights(today); } catch (e) { console.error(e); box.innerHTML = '<div class="card"><div class="empty-note">Insights could not be worked out. Your data is not affected.</div></div>'; return; }
+        const summary = insSummaryHtml(computeInsights.lastFacts, today, list);
+        const groups = [['warn', 'Needs your attention', 'Things worth acting on soon: a budget that is over or heading over, spending more than you earn, a balance forecast to go below zero, or a goal that needs more each month.'], ['info', 'Worth knowing', 'Useful to know, but not urgent: for example a better interest rate in another account, or what your subscriptions cost.'], ['good', 'Going well', 'Things that are on track. Nothing to do here except keep it up.']];
+        let html = summary;
+        groups.forEach(([lvl, title, gHelp]) => {
+            const items = list.filter(i => i.level === lvl);
+            if (!items.length) return;
+            html += `<h3 class="ins-group">${title} <span class="ins-count">${items.length}</span>${insHelp(gHelp, title)}</h3><div class="ins-list">` + items.map(i => `
+                <div class="ins-card ins-${i.level}">
+                    <div class="ins-icon" aria-hidden="true">${i.icon}</div>
+                    <div class="ins-main">
+                        <div class="ins-title">${esc(i.title)}${i.acct ? ` <span class="ins-acct">${esc(i.acct)}</span>` : ''}</div>
+                        <div class="ins-text">${esc(i.text)}</div>
+                        ${i.view ? `<button type="button" class="cat-link ins-open" data-view="${esc(i.view)}" data-acct="${esc(i.acctId || '')}" onclick="openInsight(this)">Open ${esc(({ budgets: 'Budgets', cattrend: 'Category Trend', trend: 'Month vs Last Month', networth: 'Net Worth', forecast: 'Forecast', interestall: 'Interest · All Accounts', subscriptions: 'Subscriptions', goals: 'Goals' })[i.view] || i.view)} →</button>` : ''}
+                    </div>
+                </div>`).join('') + '</div>';
+        });
+        if (!list.length) html = '<div class="card"><div class="empty-note">Nothing stands out right now. Keep recording your spending and this page will fill with tips.</div></div>';
+        box.innerHTML = html + '<div class="mv-note" style="margin-top:18px">These tips are worked out from your own records by fixed rules. They are observations, not financial advice, and they are only as complete as what you have entered. For decisions about investing, loans or tax, speak to a licensed adviser or accountant.</div>';
+    }
+
+    function openInsight(btn) {
+        const id = btn.dataset.acct, view = btn.dataset.view;
+        if (id && id !== activeAccountId) switchAccount(id);
+        showView(view);
     }
 
     /* "Biggest changes" for every category: the latest month against the average of the earlier months in the window (only months that had spending) */

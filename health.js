@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-10-insights-help';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
@@ -238,8 +238,8 @@ const HC_CHECKS = [
         }
     },
     {
-        id: 'futurepaid', kind: 'problem', title: 'Nothing is marked Paid before its date',
-        what: 'No line is marked Paid when its date has not arrived yet.',
+        id: 'futurepaid', kind: 'problem', fineOk: true, title: 'Nothing is marked Paid before its date',
+        what: 'No line is marked Paid when its date has not arrived yet. If you paid in advance on purpose, press "This is fine".',
         run(c) { return c.lines.filter(L => !L.rollover && txIsPaid(L.t) && hcDate(L.t.date) && hcDate(L.t.date) > c.today && (hcNum(L.t.credit) || hcNum(L.t.debit))).map(L => hcAt(L, `${hcLineText(L)}: marked Paid, but that day has not come yet.`)); }
     },
     {
@@ -453,9 +453,9 @@ function runHealthChecks() {
         let items = [], note = '', failed = null;
         try { const r = ch.run(c); if (Array.isArray(r)) items = r; else if (r) { items = r.items || []; note = r.note || ''; } }
         catch (e) { failed = (e && e.message) ? e.message : String(e); }
-        if (ch.kind === 'look' && !failed) {
+        if ((ch.kind === 'look' || ch.fineOk) && !failed) {
             items = items.filter(it => {
-                if ((it.sev || ch.kind) !== 'look') return true;
+                if (!ch.fineOk && (it.sev || ch.kind) !== 'look') return true;
                 it.ik = { k: ch.id + '|' + (it.acct || '') + '|' + it.text, text: it.text, title: ch.title };
                 if (fineKeys.has(it.ik.k)) { hcFineShown.push(it.ik); return false; }
                 return true;

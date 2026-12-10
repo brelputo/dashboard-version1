@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-08-review-fixes';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-10-insights-help';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -103,7 +103,8 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-08-
         if (!m.value) m.focus(); else initSession();
     }
     function showLoginPanel(name) {
-        const map = { login: 'login-panel', forgot: 'forgot-panel', recovery: 'recovery-panel' };
+        if (name === 'signup' && !SIGNUP_ENABLED) name = 'login';
+        const map = { login: 'login-panel', forgot: 'forgot-panel', recovery: 'recovery-panel', signup: 'signup-panel' };
         Object.keys(map).forEach(k => { document.getElementById(map[k]).hidden = (k !== name); });
         if (name === 'login') setLoginStep(1, true);
         ['login-error', 'login-info'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
@@ -112,6 +113,9 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-08-
             document.getElementById('reset-email').focus();
         } else if (name === 'recovery') {
             document.getElementById('new-pwd').focus();
+        } else if (name === 'signup') {
+            document.getElementById('su-email').value = document.getElementById('acct-email').value.trim();
+            document.getElementById('su-email').focus();
         }
     }
     function setLoginInfo(msg, isError) {
@@ -119,6 +123,42 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-08-
         const el = isError ? err : info;
         (isError ? info : err).style.display = 'none';
         el.textContent = msg; el.style.display = 'block';
+    }
+
+    /* create a brand-new account (only reachable when SIGNUP_ENABLED is true) */
+    async function createAccount() {
+        if (!SIGNUP_ENABLED) return;
+        const email = document.getElementById('su-email').value.trim();
+        const p1 = document.getElementById('su-pwd').value, p2 = document.getElementById('su-pwd2').value;
+        const btn = document.getElementById('su-btn');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setLoginInfo('Enter a valid email address.', true); return; }
+        if (p1.length < 8) { setLoginInfo('Use at least 8 characters for the account password.', true); return; }
+        if (p1 !== p2) { setLoginInfo('The two passwords do not match.', true); return; }
+        if (!authClient) { setLoginInfo('The cloud library did not load. Reload the page and try again.', true); return; }
+        btn.disabled = true;
+        try {
+            const opts = location.protocol === 'file:' ? {} : { emailRedirectTo: location.origin + location.pathname };
+            const { data, error } = await authClient.auth.signUp({ email, password: p1, options: opts });
+            if (error) throw error;
+            /* Supabase hides "already registered" by returning a user with no identities */
+            if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+                setLoginInfo('An account with that email may already exist. Try signing in, or use "Forgot your account password?".', true);
+                return;
+            }
+            try { await authClient.auth.signOut({ scope: 'local' }); } catch (_) { }
+            document.getElementById('su-pwd').value = ''; document.getElementById('su-pwd2').value = '';
+            document.getElementById('acct-email').value = email;
+            showLoginPanel('login');
+            setLoginInfo(data && data.session
+                ? 'Account created. Now sign in: enter your password and choose a vault passphrase (you will be asked to repeat it).'
+                : 'Account created. Check your email for a confirmation link (open it in this browser), then sign in here and choose a vault passphrase.', false);
+        } catch (e) {
+            const m = (e && e.message) || '';
+            setLoginInfo(/signups? (are )?(not allowed|disabled)|not allowed for this instance/i.test(m) ? 'Creating accounts is switched off for this dashboard. Ask the owner.'
+                : /already (been )?registered|already exists/i.test(m) ? 'An account with that email already exists. Sign in instead.'
+                : /rate|seconds|too many/i.test(m) ? 'Too many requests. Wait a minute and try again.'
+                : (m || 'Could not create the account.'), true);
+        } finally { btn.disabled = false; }
     }
 
     async function sendResetLink() {
@@ -546,6 +586,10 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-08-
             normalizeVault();
             if (!stored.startsWith(VAULT_PREFIX) && hasSubtle()) saveToSupabase();
         } else {
+            /* first sign-in for this account: the passphrase typed now becomes the vault key, so make sure it was typed correctly */
+            if (masterKey.length < 8) throw new Error('For a new vault, use a passphrase of at least 8 characters. Nothing was created.');
+            const again = await uiPrompt('This is the first sign-in for this account, so your vault passphrase is being created now. Type it again to be sure. If it is forgotten, nobody can recover your data.', { title: 'Repeat your vault passphrase', type: 'password', okText: 'Create vault' });
+            if (again !== masterKey) throw new Error('The passphrases did not match, so nothing was created. Sign in again.');
             await saveNow();
         }
     }

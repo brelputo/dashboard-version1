@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-08-review-fixes">
+<html lang="en" data-build="2026-12-10-insights-help">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -59,6 +59,17 @@
                 </div>
                 <div class="pl-rule"></div>
                 <button type="button" class="pl-linkbtn" onclick="showLoginPanel('forgot')">Forgot your account password?</button>
+                <button type="button" class="pl-linkbtn" id="signup-link" onclick="showLoginPanel('signup')" hidden>New here? Create an account</button>
+            </div>
+            <div id="signup-panel" class="pl-panel" hidden>
+                <p class="pl-panel-note">Create your own account. Your data is separate from everyone else's. After this you sign in and choose a <strong>vault passphrase</strong>, which encrypts your data. <strong>Nobody can recover a forgotten passphrase.</strong></p>
+                <div class="pl-stack">
+                    <div class="pl-field"><input type="email" id="su-email" placeholder="Your email" aria-label="Your email" autocomplete="email" autocapitalize="none" spellcheck="false" style="padding-right:16px"></div>
+                    <div class="pl-field"><input type="password" id="su-pwd" placeholder="Account password (8+ characters)" aria-label="Account password" autocomplete="new-password" style="padding-right:16px"></div>
+                    <div class="pl-field"><input type="password" id="su-pwd2" placeholder="Repeat the password" aria-label="Repeat the password" autocomplete="new-password" style="padding-right:16px" onkeydown="if(event.key==='Enter') createAccount()"></div>
+                    <button type="button" id="su-btn" class="pl-wide" onclick="createAccount()">Create account</button>
+                </div>
+                <button type="button" class="pl-linkbtn" onclick="showLoginPanel('login')">← Back to sign in</button>
             </div>
             <div id="forgot-panel" class="pl-panel" hidden>
                 <p class="pl-panel-note">Enter your account email and we will send you a link to choose a new password.</p>
@@ -514,12 +525,13 @@
                     <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                 </button>
                 <div class="nav-sub-list"><div class="nav-sub-inner">
-                    <button type="button" class="nav-sub" data-view="annual" onclick="showView('annual')">Annual Summary</button>
-                    <button type="button" class="nav-sub" data-view="review" onclick="showView('review')">Year in Review</button>
-                    <button type="button" class="nav-sub" data-view="multiyear" onclick="showView('multiyear')">Multi-Year Comparison</button>
-                    <button type="button" class="nav-sub" data-view="trend" onclick="showView('trend')">Month vs Last Month</button>
-                    <button type="button" class="nav-sub" data-view="cattrend" onclick="showView('cattrend')">Category Trend</button>
-                    <button type="button" class="nav-sub" data-view="interestall" onclick="showView('interestall')">Interest · All Accounts</button>
+                    <button type="button" class="nav-sub" data-view="annual" onclick="showView('annual')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Annual Summary</button>
+                    <button type="button" class="nav-sub" data-view="review" onclick="showView('review')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span>Year in Review</button>
+                    <button type="button" class="nav-sub" data-view="multiyear" onclick="showView('multiyear')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg></span>Multi-Year Comparison</button>
+                    <button type="button" class="nav-sub" data-view="trend" onclick="showView('trend')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14M14 3l4 4-4 4M20 17H6M10 13l-4 4 4 4"/></svg></span>Month vs Last Month</button>
+                    <button type="button" class="nav-sub" data-view="insights" onclick="showView('insights')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg></span>Insights</button>
+                    <button type="button" class="nav-sub" data-view="cattrend" onclick="showView('cattrend')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span>Category Trend</button>
+                    <button type="button" class="nav-sub" data-view="interestall" onclick="showView('interestall')"><span class="nav-ico" aria-hidden="true" style="--ic:#8b7cf6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></span>Interest · All Accounts</button>
                 </div></div>
             </div>
             <button type="button" class="nav-item" data-view="budgets" onclick="showView('budgets')">
@@ -533,9 +545,9 @@
                     <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                 </button>
                 <div class="nav-sub-list"><div class="nav-sub-inner">
-                    <button type="button" class="nav-sub" data-view="forecast" onclick="showView('forecast')">Cash-Flow Forecast</button>
-                    <button type="button" class="nav-sub" data-view="schedules" onclick="showView('schedules')">Schedules <span class="nav-badge" id="nav-due-sched" hidden></span></button>
-                    <button type="button" class="nav-sub" data-view="subscriptions" onclick="showView('subscriptions')">Subscriptions &amp; Bills</button>
+                    <button type="button" class="nav-sub" data-view="forecast" onclick="showView('forecast')"><span class="nav-ico" aria-hidden="true" style="--ic:#38bdf8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Cash-Flow Forecast</button>
+                    <button type="button" class="nav-sub" data-view="schedules" onclick="showView('schedules')"><span class="nav-ico" aria-hidden="true" style="--ic:#38bdf8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></span>Schedules <span class="nav-badge" id="nav-due-sched" hidden></span></button>
+                    <button type="button" class="nav-sub" data-view="subscriptions" onclick="showView('subscriptions')"><span class="nav-ico" aria-hidden="true" style="--ic:#38bdf8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg></span>Subscriptions &amp; Bills</button>
                 </div></div>
             </div>
             <div class="nav-group">
@@ -545,11 +557,11 @@
                     <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                 </button>
                 <div class="nav-sub-list"><div class="nav-sub-inner">
-                    <button type="button" class="nav-sub" data-view="accounts" onclick="showView('accounts')">All Accounts</button>
-                    <button type="button" class="nav-sub" data-view="networth" onclick="showView('networth')">Net Worth</button>
-                    <button type="button" class="nav-sub" data-view="goals" onclick="showView('goals')">Savings Goals</button>
-                    <button type="button" class="nav-sub" data-view="investments" onclick="showView('investments')">Investments</button>
-                    <button type="button" class="nav-sub" data-view="interest" onclick="showView('interest')">Interest</button>
+                    <button type="button" class="nav-sub" data-view="accounts" onclick="showView('accounts')"><span class="nav-ico" aria-hidden="true" style="--ic:#34d399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18"/></svg></span>All Accounts</button>
+                    <button type="button" class="nav-sub" data-view="networth" onclick="showView('networth')"><span class="nav-ico" aria-hidden="true" style="--ic:#34d399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 12L2 9zM2 9h20"/></svg></span>Net Worth</button>
+                    <button type="button" class="nav-sub" data-view="goals" onclick="showView('goals')"><span class="nav-ico" aria-hidden="true" style="--ic:#34d399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>Savings Goals</button>
+                    <button type="button" class="nav-sub" data-view="investments" onclick="showView('investments')"><span class="nav-ico" aria-hidden="true" style="--ic:#34d399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></span>Investments</button>
+                    <button type="button" class="nav-sub" data-view="interest" onclick="showView('interest')"><span class="nav-ico" aria-hidden="true" style="--ic:#34d399"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/></svg></span>Interest</button>
                 </div></div>
             </div>
         </nav>
@@ -559,7 +571,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
                 <span>Health check</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-08-review-fixes</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-10-insights-help</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -711,6 +723,16 @@
     </div>
 
     <!-- INTEREST · ALL ACCOUNTS VIEW -->
+    <div id="insights-view" class="view-pane" style="display: none;">
+        <div class="mv-head">
+            <div>
+                <h2 class="mv-title">Insights<button type="button" class="help" data-help="Plain-language tips worked out from your own records by fixed rules. Nothing leaves your computer and nothing here changes your data. They are observations, not financial advice, and only as complete as what you have entered." aria-label="What is Insights?">?</button></h2>
+                <div class="mv-sub" id="insights-sub">&nbsp;</div>
+            </div>
+        </div>
+        <div id="insights-body"></div>
+    </div>
+
     <div id="interestall-view" class="view-pane" style="display: none;">
         <div class="mv-head">
             <div>
@@ -1479,7 +1501,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-08-review-fixes', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-10-insights-help', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark', 'uiConfirm', 'uiPrompt', 'uiAlert', 'uiChoice'];
