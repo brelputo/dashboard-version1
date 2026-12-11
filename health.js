@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-10-insights-help';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-11-gemini-cats';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
@@ -501,7 +501,7 @@ function healthGo(n) {
     } catch (e) { showToast('Could not open that one', true); }
 }
 
-function renderHealthCheck() {
+function renderHealthCheck(manual) {
     const box = document.getElementById('hc-body');
     if (!box) return;
     const res = runHealthChecks();
@@ -513,7 +513,7 @@ function renderHealthCheck() {
     if (probs) parts.push(`<strong>${probs}</strong> ${probs === 1 ? 'problem' : 'problems'}`);
     if (errs) parts.push(`<strong>${errs}</strong> could not run`);
     const headline = probs ? 'Something needs fixing.' : (looks || errs) ? 'Nothing is broken, but a few things are worth a look.' : 'Everything looks healthy.';
-    document.getElementById('hc-sub').textContent = 'Read-only: nothing here changes your data · checked ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('hc-sub').textContent = 'Read-only: nothing here changes your data · checked ' + new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     hcJump = []; hcIgn = [];
     const fineBtn = it => it.ik ? ` <button type="button" class="hc-go hc-fine" onclick="hcMark(${hcIgn.push(it.ik) - 1})">This is fine</button>` : '';
@@ -535,4 +535,10 @@ function renderHealthCheck() {
         ${order.map(s => res.filter(r => r.status === s).map(card).join('')).join('')}
         ${hcFineShown.length ? `<details class="card hc-card hc-ok hc-fined"><summary><b>Marked as fine (${hcFineShown.length})</b> · hidden from the list above</summary><ul class="hc-items">${hcFineShown.map((k, i) => `<li>${esc(k.text)} <button type="button" class="hc-go" onclick="hcUnmark(${i})">Undo</button></li>`).join('')}</ul></details>` : ''}
         <div class="mv-note">These checks only read your data. A "problem" means something does not add up and is worth fixing. "Worth a look" means it may be perfectly fine (two beers really can cost the same), so only you can say. Checks that depend on your cloud and backups tell you about this device only.</div>`;
+    if (manual && typeof showToast === 'function') {
+        if (errs) showToast(`Health check ran: ${errs} check${errs === 1 ? '' : 's'} could not run`, true);
+        else if (probs) showToast(`Health check complete: ${probs} ${probs === 1 ? 'problem' : 'problems'}${looks ? `, ${looks} worth a look` : ''}`, true);
+        else if (looks) showToast(`Health check complete: ${fine} of ${total} fine, ${looks} worth a look`);
+        else showToast(`Health check complete: all ${total} checks passed`);
+    }
 }

@@ -1,14 +1,14 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10-insights-help';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11-gemini-cats';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
     function exportCSV() {
         const key = lastMonthName + selectedYear;
         if (!datasets[key]) return;
-        const rows = [['Date', 'Description', 'Expense Category', 'Credit Category', 'Type', 'Credit', 'Debit', 'Method', 'Paid']];
+        const rows = [['Date', 'Description', 'Expense Category', 'Credit Category', 'Type', 'Credit', 'Debit', 'Method', 'Paid', 'Note']];
         datasets[key].data.forEach(t => rows.push([
             t.date, t.desc, t.cost, t.creditCat, t.type,
-            (parseFloat(t.credit) || 0).toFixed(2), (parseFloat(t.debit) || 0).toFixed(2), t.method, t.paid
+            (parseFloat(t.credit) || 0).toFixed(2), (parseFloat(t.debit) || 0).toFixed(2), t.method, t.paid, t.note
         ]));
         const csv = rows.map(r => r.map(v => {
             let x = String(v ?? '');
@@ -168,12 +168,22 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
         if (!el) return;
         const s = periodSummaryFor(activeMonthKey);
         document.getElementById('tx-credits-rcvd').innerText = fmt(s.creditsRcvd);
+        const txToRecv = document.getElementById('tx-credits-toreceive');
+        if (txToRecv) {
+            txToRecv.innerText = fmt(s.creditsToReceive);
+            txToRecv.className = s.creditsToReceive > 0 ? 'text-success' : '';
+        }
         document.getElementById('tx-debits-paid').innerText = fmt(s.debitsPaid);
         const txToPay = document.getElementById('tx-debits-topay');
         txToPay.innerText = fmt(s.debitsToPay);
         txToPay.className = s.debitsToPay > 0 ? 'text-danger' : '';
         el.innerText = fmt(s.currBal);
         el.classList.toggle('text-danger', s.currBal < 0);
+        const txProj = document.getElementById('tx-proj-bal');
+        if (txProj) {
+            txProj.innerText = fmt(s.projectedBal);
+            txProj.className = s.projectedBal > 0 ? 'text-success' : (s.projectedBal < 0 ? 'text-danger' : '');
+        }
         document.getElementById('tx-ps-month').innerText = currentMonthLabel();
     }
 
@@ -268,7 +278,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
             if (!ds || !Array.isArray(ds.data)) return;
             ds.data.forEach(t => {
                 if (isRolloverTx(t)) return;
-                const hay = [t.desc, t.cost, t.creditCat, t.date, t.method, t.debit, t.credit].join(' ').toLowerCase();
+                const hay = [t.desc, t.cost, t.creditCat, t.date, t.method, t.debit, t.credit, t.note].join(' ').toLowerCase();
                 if (hay.includes(term)) hits.push({ k, t });
             });
         });
@@ -723,6 +733,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
             const day = Math.min(old ? old.getDate() : 1, daysInMonth);
             copy.date = `${String(day).padStart(2, '0')}/${String(p.idx + 1).padStart(2, '0')}/${p.year}`;
             copy.paid = 'NO';
+            delete copy.note;   // a comment belongs to the one line it was written on
             target.data.push(copy);
             added.push(copy);
         });
@@ -981,7 +992,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
         transactions.forEach((tx, index) => {
             let cVal = parseFloat(tx.credit) || 0;
             let dVal = parseFloat(tx.debit) || 0;
-            if (searchTerm && !String(tx.desc || '').toLowerCase().includes(searchTerm) && !String(tx.cost || '').toLowerCase().includes(searchTerm) && !String(tx.date || '').includes(searchTerm)) {
+            if (searchTerm && !String(tx.desc || '').toLowerCase().includes(searchTerm) && !String(tx.cost || '').toLowerCase().includes(searchTerm) && !String(tx.date || '').includes(searchTerm) && !String(tx.note || '').toLowerCase().includes(searchTerm)) {
                 return;
             }
             if (ledgerCat && String(tx.cost || '') !== ledgerCat) return;
@@ -1032,11 +1043,8 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
                 </td>
                 <td class="col-action">
                     <div class="btn-action-row">
-                        ${(!isRolloverTx(tx) && !tx.xferFrom && accounts.length > 1 && (parseFloat(tx.debit) || 0) > 0) ? `<button class="btn-xfer${tx.xfer ? ' linked' : ''}" onclick="openLinkPicker(${index})" title="${tx.xfer ? 'Linked to another account - click to unlink' : 'Make this a transfer: also record it in another account'}">🔗</button>` : ''}
-                        ${(isRolloverTx(tx) || tx.xferFrom || !(((parseFloat(tx.debit) || 0) > 0) || ((parseFloat(tx.credit) || 0) > 0))) ? '' : `<button class="btn-sched${findScheduleForTx(tx) ? ' linked' : ''}" onclick="openScheduleFromTx(${index})" title="${findScheduleForTx(tx) ? 'Already in Schedules - click to open it' : 'Repeat this line: add it to Schedules (weekly, monthly, yearly...)'}" aria-label="Add to Schedules">🔁</button>`}
-                        ${isRolloverTx(tx) ? '' : `<button class="btn-transfer" onclick="transferToNextMonth(${index})" title="Move this line to the next month as Pending">➡️</button>`}
-                        <button class="btn-copy" onclick="duplicateTransaction(${index})" title="Copy line">📋</button>
-                        ${isRolloverTx(tx) ? '' : `<button class="btn-danger" onclick="deleteTx(${index})" title="Delete">✕</button>`}
+                        ${(isRolloverTx(tx) || tx.xferFrom) ? '' : `<button type="button" class="btn-note${tx.note ? ' has-note' : ''}" onclick="openTxNote(${index}, this)" title="${tx.note ? esc(String(tx.note).slice(0, 200)) : 'Add a note to this line'}" aria-label="${tx.note ? 'Edit note' : 'Add note'}">${txIco('note')}</button>`}
+                        ${isRolloverTx(tx) ? '' : `<button type="button" class="btn-actions" onclick="openTxMenu(${index}, this)" aria-haspopup="menu" aria-label="Actions for this line">Actions ${txIco('chev', 12)}</button>`}
                     </div>
                 </td>
             `;
@@ -1165,12 +1173,127 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-10
         });
     }
 
+
+
+    /* ---------- line icons for the Transactions table (same thin style as the side menu) ---------- */
+    const TX_ICONS = {
+        note: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+        chev: '<path d="m6 9 6 6 6-6"/>',
+        link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+        repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
+        move: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>'
+    };
+    function txIco(name, size) { return `<svg class="tx-ico" viewBox="0 0 24 24" width="${size || 16}" height="${size || 16}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TX_ICONS[name] || ''}</svg>`; }
+
+    /* ---------- the Actions menu of one line ---------- */
+    function closeTxMenu() { const m = document.getElementById('tx-menu'); if (m) m.remove(); document.querySelectorAll('.btn-actions.open').forEach(b => b.classList.remove('open')); }
+    function openTxMenu(index, btn) {
+        const wasOpen = document.getElementById('tx-menu') && document.getElementById('tx-menu').dataset.idx === String(index);
+        closeTxMenu(); closeTxNote(true);
+        if (wasOpen) return;
+        const tx = datasets[activeMonthKey] && datasets[activeMonthKey].data[index];
+        if (!tx || isRolloverTx(tx)) return;
+        const hasAmt = ((parseFloat(tx.debit) || 0) > 0) || ((parseFloat(tx.credit) || 0) > 0);
+        const items = [];
+        const add = (cls, icon, label, fn, linked, title) => items.push(`<button type="button" role="menuitem" class="mi ${cls}${linked ? ' linked' : ''}" ${title ? `title="${esc(title)}"` : ''} onclick="closeTxMenu(); ${fn}"><span class="mi-ic">${txIco(icon, 15)}</span>${label}</button>`);
+        if (!tx.xferFrom && accounts.length > 1 && (parseFloat(tx.debit) || 0) > 0)
+            add('mi-xfer', 'link', tx.xfer ? 'Unlink transfer' : 'Link as transfer', `openLinkPicker(${index})`, !!tx.xfer, tx.xfer ? 'Linked to another account - click to unlink' : 'Also record this line in another account');
+        if (!tx.xferFrom && hasAmt) {
+            const sc = findScheduleForTx(tx);
+            add('mi-sched', 'repeat', sc ? 'Open in Schedules' : 'Repeat (add to Schedules)', `openScheduleFromTx(${index})`, !!sc, sc ? 'Already in Schedules - click to open it' : 'Add this line to Schedules (weekly, monthly, yearly...)');
+        }
+        add('mi-move', 'move', 'Move to next month', `transferToNextMonth(${index})`, false, 'Move this line to the next month as Pending');
+        add('mi-copy', 'copy', 'Copy line', `duplicateTransaction(${index})`, false);
+        items.push('<div class="mi-sep" role="separator"></div>');
+        add('mi-del', 'trash', 'Delete line', `deleteTx(${index})`, false);
+        const m = document.createElement('div');
+        m.id = 'tx-menu'; m.className = 'tx-menu'; m.setAttribute('role', 'menu'); m.dataset.idx = index; m.dataset.t = Date.now();
+        m.innerHTML = items.join('');
+        document.body.appendChild(m);
+        btn.classList.add('open');
+        const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+        const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
+        let top = r.bottom + 6;
+        if (top + h + 8 > window.innerHeight && r.top > h + 14) top = r.top - h - 6;
+        m.style.left = (left + window.scrollX) + 'px'; m.style.top = (top + window.scrollY) + 'px';
+        const first = m.querySelector('.mi'); if (first) first.focus({ preventScroll: true });
+        m.addEventListener('keydown', e => {
+            const els = [...m.querySelectorAll('.mi')], i = els.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length].focus(); }
+        });
+    }
+    document.addEventListener('mousedown', e => { if (document.getElementById('tx-menu') && !e.target.closest('#tx-menu') && !e.target.closest('.btn-actions')) closeTxMenu(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('tx-menu')) { const b = document.querySelector('.btn-actions.open'); closeTxMenu(); if (b) b.focus(); } });
+    if (typeof window.addEventListener === 'function') window.addEventListener('resize', closeTxMenu);
+    /* the menu moves with the page; it only closes when the table itself is scrolled sideways/up-down inside its box (not within the first moments after opening) */
+    document.addEventListener('scroll', e => { const m = document.getElementById('tx-menu'); if (!m || e.target === document || Date.now() - (+m.dataset.t || 0) < 600) return; closeTxMenu(); }, true);
+
+    /* ---------- notes: a small balloon with a comment for one line (saved as tx.note, 500 characters at most) ---------- */
+    const TX_NOTE_MAX = 500;
+    let txNoteOpen = null;   // { tx, key, btn }
+    function closeTxNote(save) {
+        const b = document.getElementById('note-balloon');
+        const st = txNoteOpen; txNoteOpen = null;
+        if (b) {
+            const ta = b.querySelector('textarea');
+            if (save && st && ta) commitTxNote(st, ta.value);
+            b.remove();
+        }
+    }
+    function commitTxNote(st, raw) {
+        const text = String(raw || '').replace(/\r\n?/g, '\n').trim().slice(0, TX_NOTE_MAX);
+        const rows = datasets[st.key] && datasets[st.key].data;
+        if (!rows || !rows.includes(st.tx)) return;
+        if (text === String(st.tx.note || '')) return;   // nothing changed
+        if (text) st.tx.note = text; else delete st.tx.note;
+        saveToSupabase();
+        renderTransactions();
+        showToast(text ? 'Note saved' : 'Note removed');
+    }
+    function openTxNote(index, btn) {
+        const tx = datasets[activeMonthKey] && datasets[activeMonthKey].data[index];
+        if (!tx || isRolloverTx(tx) || tx.xferFrom) return;
+        const same = txNoteOpen && txNoteOpen.tx === tx;
+        closeTxNote(true);
+        if (same) return;
+        const b = document.createElement('div');
+        b.id = 'note-balloon'; b.className = 'note-balloon'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Note for this line');
+        b.innerHTML = `<div class="nb-head"><b>${txIco('note', 15)} Note</b><span class="nb-for">${esc(tx.desc || 'This line')} · ${esc(tx.date || '')}</span></div>
+            <textarea maxlength="${TX_NOTE_MAX}" rows="4" placeholder="Write a comment about this line…" aria-label="Note text"></textarea>
+            <div class="nb-foot"><span class="nb-count"></span><span class="nb-btns">${tx.note ? '<button type="button" class="nb-remove">Remove</button>' : ''}<button type="button" class="nb-save">Save</button></span></div>
+            <div class="nb-hint">Saves when you click outside · Esc cancels</div><span class="nb-arrow"></span>`;
+        document.body.appendChild(b);
+        const ta = b.querySelector('textarea'), cnt = b.querySelector('.nb-count');
+        ta.value = tx.note || '';
+        const upd = () => { cnt.textContent = ta.value.length + '/' + TX_NOTE_MAX; };
+        ta.addEventListener('input', upd); upd();
+        const st = { tx, key: activeMonthKey, btn };
+        txNoteOpen = st;
+        b.querySelector('.nb-save').onclick = () => closeTxNote(true);
+        const rm = b.querySelector('.nb-remove'); if (rm) rm.onclick = () => { ta.value = ''; closeTxNote(true); };
+        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); closeTxNote(true); } });
+        const r = btn.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+        let left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w + 20));
+        let top = r.bottom + 10 + window.scrollY, up = false;
+        if (r.bottom + h + 14 > window.innerHeight && r.top > h + 14) { top = r.top - h - 10 + window.scrollY; up = true; }
+        b.style.left = (left + window.scrollX) + 'px'; b.style.top = top + 'px';
+        b.classList.toggle('up', up);
+        b.style.setProperty('--ax', Math.max(14, Math.min(w - 24, r.left + r.width / 2 - left - 6)) + 'px');
+        ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+    document.addEventListener('mousedown', e => { if (txNoteOpen && !e.target.closest('#note-balloon') && !e.target.closest('.btn-note')) closeTxNote(true); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && txNoteOpen) closeTxNote(false); });
+
     function duplicateTransaction(index) {
         let txToCopy = datasets[activeMonthKey].data[index];
         if (!txToCopy || blockMirrorEdit(txToCopy)) return;
         if (isRolloverTx(txToCopy)) { showToast('Opening balance lines cannot be copied (the balance would double). Edit the amount instead.', true); return; }   // copying the receiving side of a transfer would double the money
         let newTx = JSON.parse(JSON.stringify(txToCopy));
         newTx.paid = "NO";
+        delete newTx.note;   // a comment belongs to the one line it was written on
         datasets[activeMonthKey].data.splice(index + 1, 0, newTx);
         renderApp();
         saveToSupabase();

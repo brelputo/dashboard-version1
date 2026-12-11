@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-10-insights-help';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-gemini-cats';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -536,6 +536,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-10-
             ds.data = ds.data.filter(t => t && typeof t === 'object');
             ds.data.forEach(t => {
                 ['date', 'desc', 'cost', 'creditCat', 'type', 'method'].forEach(f => { t[f] = t[f] == null ? '' : String(t[f]); });
+                if (t.note != null) { t.note = String(t.note).trim().slice(0, 500); if (!t.note) delete t.note; }
                 t.paid = String(t.paid == null || t.paid === '' ? 'NO' : t.paid).trim().toLowerCase() === 'yes' ? 'YES' : 'NO';
                 t.credit = centsMoney(moneyCents(t.credit));
                 t.debit = centsMoney(moneyCents(t.debit));

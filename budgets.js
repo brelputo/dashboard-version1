@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-10-insights-help';
+window.__build = window.__build || {}; window.__build['budgets.js'] = '2026-12-11-gemini-cats';
 /* BUDGETS: budgets, categories and budget alerts.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -574,8 +574,9 @@ ${risingN ? 'Rising categories are set from the last two months, so the budget i
 
     async function renameCategory(oldName, type) {
         const newName = await uiPrompt(`Type the new name for the ${type.toLowerCase()} category "${oldName}".`, { title: 'Rename category', label: 'Category name', value: oldName, okText: 'Rename' });
-        if (!newName || newName.trim() === '' || newName === oldName) return;
-        const trimmed = newName.trim();
+        if (newName === null || newName === undefined) return;
+        const trimmed = String(newName).trim();
+        if (!trimmed || trimmed === oldName) return;
         if (type === 'Expense') {
             if (categories.some(c => c !== oldName && c.toLowerCase() === trimmed.toLowerCase())) {
                 await uiAlert('An expense category with this name already exists.', 'Already there');
@@ -614,6 +615,7 @@ ${risingN ? 'Rising categories are set from the last two months, so the budget i
                 }
             });
         }
+        if (type === 'Expense' && typeof ctCat !== 'undefined' && ctCat === oldName) ctCat = trimmed;
         renderApp();
         saveToSupabase();
         showToast(`Renamed to "${trimmed}" successfully!`);

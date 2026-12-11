@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-10-insights-help`
+Build: `2026-12-11-gemini-cats`
 
 ## Fixes included
 

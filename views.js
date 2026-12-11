@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-insights-help';
+window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-11-gemini-cats';
 /* VIEWS: page navigation, Dashboard overview, Annual, Multi-Year and Month vs Last Month pages.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -572,6 +572,25 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
 
     function setCtCat(cat) { ctCat = cat || ''; renderCategoryTrend(); }
     function setCtMonths(n) { ctMonths = n === 12 ? 12 : 6; renderCategoryTrend(); }
+    async function ctCreateCategory() {
+        const raw = await uiPrompt('Type a name for the new expense category.', { title: 'New category', label: 'Category name', okText: 'Create' });
+        if (raw === null || raw === undefined) return;
+        const trimmed = String(raw).trim();
+        if (!trimmed) return;
+        if (categories.some(c => c.toLowerCase() === trimmed.toLowerCase())) {
+            await uiAlert('This expense category already exists.', 'Already there');
+            return;
+        }
+        categories.push(trimmed);
+        ctCat = trimmed;
+        renderApp();
+        saveToSupabase();
+        showToast(`Expense category "${trimmed}" added!`);
+    }
+    async function ctEditCategory() {
+        if (!ctCat) return;
+        await renameCategory(ctCat, 'Expense');
+    }
     function ctOpenMonthCat(key, cat) {
         if (!goToMonth(key)) return;
         openCategoryInLedger(cat);
@@ -657,8 +676,8 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
                 else if (-diff >= R.riseMin && last <= avg * (1 - R.risePct)) falls.push({ cat, last, avg, diff });
             });
             const mn = m[0].md.toLocaleString('en-AU', { month: 'long' });
-            rises.sort((a, b) => b.diff - a.diff).slice(0, 3).forEach(r => add(Object.assign(tag(f), { level: 'warn', icon: '📈', view: 'cattrend', title: `${r.cat} is rising`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} over the 3 months before (${fmt(r.diff)} more, +${Math.round(r.diff / r.avg * 100)}%).` })));
-            falls.sort((a, b) => a.diff - b.diff).slice(0, 2).forEach(r => add(Object.assign(tag(f), { level: 'good', icon: '📉', view: 'cattrend', title: `${r.cat} is down`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} (${fmt(-r.diff)} less, -${Math.round(-r.diff / r.avg * 100)}%).` })));
+            rises.sort((a, b) => b.diff - a.diff).slice(0, 3).forEach(r => add(Object.assign(tag(f), { level: 'warn', icon: '📈', view: 'cattrend', cat: r.cat, title: `${r.cat} is rising`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} over the 3 months before (${fmt(r.diff)} more, +${Math.round(r.diff / r.avg * 100)}%).` })));
+            falls.sort((a, b) => a.diff - b.diff).slice(0, 2).forEach(r => add(Object.assign(tag(f), { level: 'good', icon: '📉', view: 'cattrend', cat: r.cat, title: `${r.cat} is down`, text: `${mn}: ${fmt(r.last)}, against a usual ${fmt(r.avg)} (${fmt(-r.diff)} less, -${Math.round(-r.diff / r.avg * 100)}%).` })));
         });
 
         /* 3. savings rate across all accounts, last full month */
@@ -803,7 +822,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
                     <div class="ins-main">
                         <div class="ins-title">${esc(i.title)}${i.acct ? ` <span class="ins-acct">${esc(i.acct)}</span>` : ''}</div>
                         <div class="ins-text">${esc(i.text)}</div>
-                        ${i.view ? `<button type="button" class="cat-link ins-open" data-view="${esc(i.view)}" data-acct="${esc(i.acctId || '')}" onclick="openInsight(this)">Open ${esc(({ budgets: 'Budgets', cattrend: 'Category Trend', trend: 'Month vs Last Month', networth: 'Net Worth', forecast: 'Forecast', interestall: 'Interest · All Accounts', subscriptions: 'Subscriptions', goals: 'Goals' })[i.view] || i.view)} →</button>` : ''}
+                        ${i.view ? `<button type="button" class="cat-link ins-open" data-view="${esc(i.view)}" data-acct="${esc(i.acctId || '')}" data-cat="${esc(i.cat || '')}" onclick="openInsight(this)">Open ${esc(({ budgets: 'Budgets', cattrend: 'Category Trend', trend: 'Month vs Last Month', networth: 'Net Worth', forecast: 'Forecast', interestall: 'Interest · All Accounts', subscriptions: 'Subscriptions', goals: 'Goals' })[i.view] || i.view)} →</button>` : ''}
                     </div>
                 </div>`).join('') + '</div>';
         });
@@ -812,7 +831,8 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
     }
 
     function openInsight(btn) {
-        const id = btn.dataset.acct, view = btn.dataset.view;
+        const id = btn.dataset.acct, view = btn.dataset.view, cat = btn.dataset.cat;
+        if (cat && view === 'cattrend') ctCat = cat;
         if (id && id !== activeAccountId) switchAccount(id);
         showView(view);
     }
@@ -849,7 +869,7 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
         }).join('');
         const live = activeMonthKey === monthKeyOfDate(new Date()) ? ' This month is still in progress, so its amounts are only what has been spent so far.' : '';
         return `<div class="card" style="margin-bottom:16px">
-            <div class="card-header"><h2>Biggest changes · ${esc(curFull)} vs earlier months</h2></div>
+            <div class="card-header"><h2>Biggest changes · ${esc(curFull)} vs earlier months<button type="button" class="help" data-help="Compares this month against the average of earlier months in the window that had spending in each category. Click a category to view its trend." aria-label="What is Biggest changes?">?</button></h2></div>
             <div class="table-container-clean iv-scroll"><table class="iv-table ct-moves"><thead><tr><th>Category</th><th class="col-num">${esc(curFull)}</th><th class="col-num">Earlier average</th><th class="col-num">Change</th><th class="col-num">%</th></tr></thead><tbody>${rows}</tbody></table></div>
             <div class="mv-note">Red = you spent more than usual, green = less. Earlier average counts only months that had spending in that category. Click a category to see its trend.${live}</div>
         </div>`;
@@ -872,12 +892,15 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
         });
         const allCats = [...new Set([...(typeof categories !== 'undefined' ? categories : []), ...Object.keys(catTotals)])].sort((a, b) => a.localeCompare(b));
         const sel = document.getElementById('ct-cat');
+        const editBtn = document.getElementById('ct-edit-btn');
         if (!allCats.length) {
             if (sel) sel.innerHTML = '';
+            if (editBtn) editBtn.disabled = true;
             document.getElementById('ct-sub').textContent = '';
             box.innerHTML = '<div class="card"><div class="empty-note">No expense categories found yet.</div></div>';
             return;
         }
+        if (editBtn) editBtn.disabled = false;
         if (!ctCat || !allCats.includes(ctCat)) {
             const top = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
             ctCat = top ? top[0] : allCats[0];
@@ -951,12 +974,13 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
                 const tip = `${r.full}: ${fmt(r.val)} (click to view in Transactions)`;
                 bars += `<rect class="int-bar ${cls}" style="cursor:pointer" x="${(cx - bw / 2).toFixed(1)}" y="${(pt + ih - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" data-key="${esc(r.key)}" data-cat="${esc(ctCat)}" onclick="ctOpenMonthCat(this.dataset.key, this.dataset.cat)"><title>${esc(tip)}</title></rect>`;
                 if (win <= 6 || W >= 620 || idx === rows.length - 1) {
-                    bars += `<text class="int-val" x="${cx.toFixed(1)}" y="${(pt + ih - h - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(r.val).replace(/\.00$/, ''))}</text>`;
+                    bars += `<text class="int-val" x="${cx.toFixed(1)}" y="${(pt + ih - h - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(r.val))}</text>`;
                 }
             }
         });
         const avgY = yy(avg);
-        const avgLine = avg > 0 ? `<line class="iv-goal" x1="${pl}" x2="${W - pr}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}"/><text class="iv-goal-lbl" x="${W - pr}" y="${(avgY - 6).toFixed(1)}" text-anchor="end">Avg ${esc(fmt(avg))}</text>` : '';
+        const avgLine = avg > 0 ? `<line class="iv-goal" x1="${pl}" x2="${W - pr}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}"/>` : '';
+        const avgLegend = avg > 0 ? `<span style="color:var(--warning,#f59e0b);font-weight:600;margin-right:10px">┄ Avg ${esc(fmt(avg))}</span>` : '';
 
         const tableRows = rows.slice().reverse().map(r => {
             const d = r.val - avg;
@@ -977,11 +1001,11 @@ window.__build = window.__build || {}; window.__build['views.js'] = '2026-12-10-
                 ${kpiCard('Highest month', fmt(peak.val), esc(peak.full), '')}
             </div>
             <div class="card int-card" style="margin-bottom:16px">
-                <div class="card-header"><h2>${esc(ctCat)} · last ${win} months</h2><span style="font-size:0.76rem;color:var(--text-muted)">Click a bar to open in Transactions</span></div>
+                <div class="card-header"><h2>${esc(ctCat)} · last ${win} months<button type="button" class="help" data-help="Monthly spending for this category over the selected window. The dashed orange line shows the average across months that had spending. Click any bar to inspect those transactions." aria-label="What is this chart?">?</button></h2><span style="font-size:0.76rem;color:var(--text-muted)">${avgLegend}Click a bar to open in Transactions</span></div>
                 <div class="iv-grow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(ctCat)} spending over the last ${win} months">${grid}${xl}${bars}${avgLine}</svg></div>
             </div>
             <div class="card">
-                <div class="card-header"><h2>Month by month</h2></div>
+                <div class="card-header"><h2>Month by month<button type="button" class="help" data-help="Shows each month's total spent in this category and how it compares to your active-month average. Click a month to open those transactions." aria-label="What is Month by month?">?</button></h2></div>
                 <div class="table-container-clean iv-scroll"><table class="iv-table"><thead><tr><th>Month</th><th class="col-num">Spent</th><th class="col-num">vs Average</th></tr></thead><tbody>${tableRows}</tbody></table></div>
             </div>
             ${ctMovesHtml(monthSpends, cur.full)}

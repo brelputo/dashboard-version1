@@ -139,4 +139,76 @@ run('renderCategoryTrend()');
 assert.ok(ctHtml.includes('$400.00'));
 assert.ok(ctHtml.includes('$300.00')); // 3 active months avg: (200+300+400)/3 = 300
 assert.ok(!ctHtml.includes('999'));
-console.log('PASS: previous-month comparison; matching partial periods; month-end handling; reportable spending only; historical full months; missing history message');
+// Category Trend: create & edit category flows follow app standards and keep ctCat synced
+let promptAnswer = null, alerts = [], toasts = [], savedCount = 0, renderedCount = 0;
+const ctEditBtn = { disabled: false };
+const ctCatSel = { innerHTML: '', value: '' };
+const ctSubEl = { textContent: '' };
+ctx.document.getElementById = id => {
+  if (id === 'ct-body') return { clientWidth: 720, set innerHTML(v) { ctHtml = v; }, get innerHTML() { return ctHtml; } };
+  if (id === 'ct-sub') return ctSubEl;
+  if (id === 'ct-cat') return ctCatSel;
+  if (id === 'ct-edit-btn') return ctEditBtn;
+  return origGetEl(id);
+};
+ctx.uiPrompt = async () => promptAnswer;
+ctx.uiAlert = async (msg) => { alerts.push(msg); };
+ctx.showToast = (msg) => { toasts.push(msg); };
+ctx.saveToSupabase = () => { savedCount++; };
+ctx.renderApp = () => { renderedCount++; run('renderCategoryTrend()'); };
+ctx.autoCategorizationMap = { 'ALDI': 'Supermarket' };
+ctx.recurringTemplates = [{ desc: 'Weekly Aldi', category: 'Supermarket' }];
+ctx.subscriptions = [{ name: 'Food Box', category: 'Supermarket' }];
+ctx.categoryBudgets = { Supermarket: 500, Supermarket_october2026: 550 };
+ctx.isBudgetKeyFor = (bKey, cat) => bKey === cat || bKey.startsWith(cat + '_');
+vm.runInContext(fs.readFileSync(require('path').join(__dirname, 'budgets.js'), 'utf8'), ctx);
+
+(async () => {
+  // 1. Duplicate category is rejected
+  promptAnswer = 'supermarket';
+  await run('ctCreateCategory()');
+  assert.strictEqual(alerts.length, 1);
+  assert.strictEqual(ctx.categories.length, 2);
+
+  // 2. Creating a new category adds it, selects ctCat, saves, and renders
+  promptAnswer = 'Dining Out';
+  await run('ctCreateCategory()');
+  assert.ok(ctx.categories.includes('Dining Out'));
+  assert.strictEqual(ctx.ctCat, 'Dining Out');
+  assert.strictEqual(ctCatSel.value, 'Dining Out');
+  assert.strictEqual(ctEditBtn.disabled, false);
+  assert.strictEqual(savedCount, 1);
+  assert.strictEqual(renderedCount, 1);
+  assert.ok(ctHtml.includes('No spending in <strong>Dining Out</strong>'));
+
+  // 3. Editing selected category renames across categories, budgets, templates, subscriptions, map, and transactions
+  ctx.ctCat = 'Supermarket';
+  promptAnswer = 'Groceries';
+  await run('ctEditCategory()');
+  assert.ok(!ctx.categories.includes('Supermarket'));
+  assert.ok(ctx.categories.includes('Groceries'));
+  assert.strictEqual(ctx.ctCat, 'Groceries');
+  assert.strictEqual(ctCatSel.value, 'Groceries');
+  assert.strictEqual(ctx.autoCategorizationMap['ALDI'], 'Groceries');
+  assert.strictEqual(ctx.recurringTemplates[0].category, 'Groceries');
+  assert.strictEqual(ctx.subscriptions[0].category, 'Groceries');
+  assert.strictEqual(ctx.categoryBudgets['Groceries'], 500);
+  assert.strictEqual(ctx.categoryBudgets['Groceries_october2026'], 550);
+  assert.strictEqual(ctx.categoryBudgets['Supermarket'], undefined);
+  assert.strictEqual(ctx.datasets.october2026.data[0].cost, 'Groceries');
+  assert.ok(ctSubEl.textContent.startsWith('Groceries ·'));
+  assert.ok(ctHtml.includes('$400.00'));
+
+  // 4. openInsight sets ctCat when opening Category Trend from an insight card
+  let shownView = null, switchedAcct = null;
+  ctx.activeAccountId = 'a1';
+  ctx.switchAccount = id => { switchedAcct = id; ctx.activeAccountId = id; };
+  ctx.showView = v => { shownView = v; if (v === 'cattrend') run('renderCategoryTrend()'); };
+  run("openInsight({ dataset: { acct: 'a2', view: 'cattrend', cat: 'Coffee' } })");
+  assert.strictEqual(switchedAcct, 'a2');
+  assert.strictEqual(shownView, 'cattrend');
+  assert.strictEqual(ctx.ctCat, 'Coffee');
+  assert.strictEqual(ctCatSel.value, 'Coffee');
+
+  console.log('PASS: previous-month comparison; matching partial periods; month-end handling; reportable spending only; historical full months; missing history message; category trend create/edit; insight category link');
+})().catch(e => { console.error(e); process.exit(1); });
