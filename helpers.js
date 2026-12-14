@@ -1,21 +1,202 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-11-gemini-cats';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-14-clear-device2';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
     // ==========================================
-    // GLASS EFFECTS SWITCH (blur, moving glow, hover lift): remembered in this browser
+    // POP!_OS FROST GLASS EFFECTS & PRESETS: remembered in this browser
     // ==========================================
-    function applyFx(on) {
-        document.documentElement.classList.toggle('fx-off', !on);
+    const FX_PRESETS = {
+        popos:   { preset: 'popos',   blur: 24, alpha: 62, sat: 128, grain: 40, radius: 18, shine: true,  lift: true,  drift: true, accent: '#6d4aff' },
+        cosmic:  { preset: 'cosmic',  blur: 32, alpha: 78, sat: 118, grain: 55, radius: 16, shine: true,  lift: true,  drift: false },
+        crystal: { preset: 'crystal', blur: 16, alpha: 44, sat: 150, grain: 20, radius: 22, shine: true,  lift: true,  drift: true },
+        liquid:  { preset: 'liquid',  blur: 28, alpha: 68, sat: 175, grain: 0,  radius: 20, shine: true,  lift: true,  drift: true },
+        off:     { preset: 'off',     blur: 0,  alpha: 94, sat: 100, grain: 0,  radius: 16, shine: false, lift: false, drift: false }
+    };
+    const FX_CFG_KEY = 'dashboard_fx_cfg';
+
+    function getFxConfig() {
+        try {
+            const raw = localStorage.getItem(FX_CFG_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') return Object.assign({}, FX_PRESETS.popos, parsed);
+            }
+            if (localStorage.getItem('dashboard_fx') === 'off') return Object.assign({}, FX_PRESETS.off);
+        } catch (_) { /* storage unavailable */ }
+        return Object.assign({}, FX_PRESETS.popos);
+    }
+
+    function saveFxConfig(cfg) {
+        try {
+            localStorage.setItem(FX_CFG_KEY, JSON.stringify(cfg));
+            localStorage.setItem('dashboard_fx', cfg.preset === 'off' ? 'off' : 'on');
+        } catch (_) { /* storage unavailable */ }
+    }
+
+    function applyFxConfig(cfg) {
+        const c = Object.assign({}, FX_PRESETS.popos, cfg || {});
+        const r = document.documentElement;
+        const isOff = c.preset === 'off';
+        r.classList.toggle('fx-off', isOff);
+        r.classList.toggle('fx-no-shine', c.shine === false);
+        r.classList.toggle('fx-no-lift', c.lift === false);
+        r.classList.toggle('fx-no-drift', c.drift === false);
+        r.setAttribute('data-fx-preset', c.preset || 'custom');
+        if (r.style && typeof r.style.setProperty === 'function') {
+            r.style.setProperty('--fx-blur', Number(c.blur) + 'px');
+            r.style.setProperty('--fx-alpha', (Number(c.alpha) / 100).toFixed(2));
+            r.style.setProperty('--fx-sat', (Number(c.sat) / 100).toFixed(2));
+            r.style.setProperty('--fx-grain-op', (Number(c.grain) / 1000).toFixed(3));
+            r.style.setProperty('--radius', Number(c.radius) + 'px');
+            applyFxAccent(c.accent || '#6d4aff');
+        }
         const t = document.getElementById('fx-toggle');
-        if (t) t.checked = !!on;
+        if (t) t.checked = !isOff;
+        syncFxModalUi(c);
+        return c;
+    }
+
+    function syncFxModalUi(c) {
+        const setVal = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+        const setInp = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+        setInp('fx-sl-blur', c.blur);     setVal('fx-val-blur', c.blur + 'px');
+        setInp('fx-sl-alpha', c.alpha);   setVal('fx-val-alpha', c.alpha + '%');
+        setInp('fx-sl-sat', c.sat);       setVal('fx-val-sat', c.sat + '%');
+        setInp('fx-sl-grain', c.grain);   setVal('fx-val-grain', c.grain + '%');
+        setInp('fx-sl-radius', c.radius); setVal('fx-val-radius', c.radius + 'px');
+        setChk('fx-chk-shine', c.shine !== false);
+        setChk('fx-chk-lift', c.lift !== false);
+        setChk('fx-chk-drift', c.drift !== false);
+        document.querySelectorAll('#fx-presets .fx-preset-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.preset === c.preset);
+        });
+        const acc = String(c.accent || '#6d4aff').toLowerCase();
+        document.querySelectorAll('#fx-accents .fx-acc-dot').forEach(b => {
+            b.classList.toggle('active', String(b.dataset.accent || '').toLowerCase() === acc);
+        });
+        const cust = document.getElementById('fx-accent-custom');
+        if (cust && /^#[0-9a-f]{6}$/i.test(acc)) cust.value = acc;
+    }
+
+    function applyFxAccent(hex) {
+        const clean = /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? String(hex).toLowerCase() : '#6d4aff';
+        const h = clean.slice(1);
+        const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+        const hx = n => ('0' + Math.max(0, Math.min(255, Math.round(n))).toString(16)).slice(-2);
+        const hov = '#' + hx(r * 0.84) + hx(g * 0.84) + hx(b * 0.84);
+        const a2 = '#' + hx(r + (255 - r) * 0.24) + hx(g + (255 - g) * 0.24) + hx(b + (255 - b) * 0.24);
+        const st = document.documentElement.style;
+        if (st && typeof st.setProperty === 'function') {
+            st.setProperty('--accent', clean);
+            st.setProperty('--accent-hover', hov);
+            st.setProperty('--accent-2', a2);
+            st.setProperty('--accent-grad', `linear-gradient(135deg, ${a2}, ${clean} 58%, ${hov})`);
+            st.setProperty('--accent-glow', `rgba(${r}, ${g}, ${b}, 0.38)`);
+            st.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.16)`);
+            st.setProperty('--border-focus', clean);
+        }
+    }
+
+    function setFxAccent(hex) {
+        const clean = /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? String(hex).toLowerCase() : '#6d4aff';
+        const cur = getFxConfig();
+        cur.accent = clean;
+        applyFxConfig(cur);
+        saveFxConfig(cur);
+    }
+
+    function applyFx(on) {
+        if (!on) {
+            applyFxConfig(FX_PRESETS.off);
+        } else {
+            const cur = getFxConfig();
+            applyFxConfig(cur.preset === 'off' ? FX_PRESETS.popos : cur);
+        }
     }
 
     function setFx(on) {
-        applyFx(on);
-        try { localStorage.setItem('dashboard_fx', on ? 'on' : 'off'); } catch (_) { /* storage unavailable */ }
+        let cfg;
+        if (!on) {
+            const prev = getFxConfig();
+            if (prev.preset !== 'off') {
+                try { localStorage.setItem('dashboard_fx_last_on', JSON.stringify(prev)); } catch (_) { }
+            }
+            cfg = Object.assign({}, FX_PRESETS.off);
+        } else {
+            try {
+                const last = JSON.parse(localStorage.getItem('dashboard_fx_last_on') || 'null');
+                cfg = (last && last.preset !== 'off') ? last : Object.assign({}, FX_PRESETS.popos);
+            } catch (_) { cfg = Object.assign({}, FX_PRESETS.popos); }
+        }
+        applyFxConfig(cfg);
+        saveFxConfig(cfg);
         showToast(on ? 'Effects on' : 'Effects off · lighter and faster');
     }
+
+    function selectFxPreset(key) {
+        const base = FX_PRESETS[key] || FX_PRESETS.popos;
+        const cur = getFxConfig();
+        const cfg = Object.assign({}, base, key === 'popos' ? {} : { accent: cur.accent || '#6d4aff' });
+        applyFxConfig(cfg);
+        saveFxConfig(cfg);
+        if (key !== 'off') {
+            try { localStorage.setItem('dashboard_fx_last_on', JSON.stringify(cfg)); } catch (_) { }
+        }
+        const names = { popos: 'Pop!_OS Frost', cosmic: 'COSMIC Midnight', crystal: 'Clear Crystal', liquid: 'Liquid Aura', off: 'Minimal (Off)' };
+        showToast(`Effect preset: ${names[key] || key}`);
+    }
+
+    function updateFxSlider(prop, val) {
+        const cur = getFxConfig();
+        if (cur.preset === 'off') Object.assign(cur, FX_PRESETS.popos);
+        cur.preset = 'custom';
+        cur[prop] = Number(val);
+        applyFxConfig(cur);
+        saveFxConfig(cur);
+    }
+
+    function updateFxSwitch(prop, checked) {
+        const cur = getFxConfig();
+        if (cur.preset === 'off') Object.assign(cur, FX_PRESETS.popos);
+        cur.preset = 'custom';
+        cur[prop] = !!checked;
+        applyFxConfig(cur);
+        saveFxConfig(cur);
+    }
+
+    function switchSettingsTab(tab) {
+        const key = tab || 'appearance';
+        document.querySelectorAll('.settings-tab').forEach(btn => {
+            const on = btn.dataset.settingsTab === key;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.settings-panel').forEach(p => {
+            p.classList.toggle('active', p.id === 'settings-panel-' + key);
+        });
+    }
+
+    function openSettingsModal(tab) {
+        syncFxModalUi(getFxConfig());
+        if (typeof syncDueDaysLabel === 'function') syncDueDaysLabel();
+        updateThemeToggleButton(document.documentElement.getAttribute('data-theme') || 'dark');
+        switchSettingsTab(tab || 'appearance');
+        const m = document.getElementById('settings-modal');
+        if (m) m.style.display = 'flex';
+        document.documentElement.classList.add('modal-open');
+        if (document.body) document.body.classList.add('modal-open');
+    }
+
+    function closeSettingsModal() {
+        const m = document.getElementById('settings-modal');
+        if (m) m.style.display = 'none';
+        document.documentElement.classList.remove('modal-open');
+        if (document.body) document.body.classList.remove('modal-open');
+    }
+
+    function openFxModal() { openSettingsModal('appearance'); }
+    function closeFxModal() { closeSettingsModal(); }
 
 
     /* ===== In-page windows that replace the browser's own pop-up boxes (alert / confirm / prompt) ===== */
@@ -133,6 +314,10 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-1
         if (btn) {
             btn.innerHTML = theme === 'dark' ? '☀️' : '🌙';
             btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+        }
+        const sbtn = document.getElementById('settings-theme-btn');
+        if (sbtn) {
+            sbtn.textContent = theme === 'dark' ? '☀️ Switch to Light Mode' : '🌙 Switch to Dark Mode';
         }
     }
 
@@ -308,6 +493,7 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-1
     function closeOptionsDropdown() {
         const d = document.getElementById('options-dropdown');
         if (d) d.classList.remove('show');
+        closeSettingsModal();
     }
     function toggleDropdown(event) {
         event.stopPropagation();
@@ -323,6 +509,87 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-1
         if (state === 'saving') return;
         if (state === 'error') quietSaveTimer = setTimeout(() => setSyncStatus(''), 8000);
         else quietSaveTimer = setTimeout(() => setSyncStatus(''), 15000);
+    }
+
+
+    /* ---------- activity log: what happened and where, for troubleshooting ----------
+       Keeps the last 400 events in this browser only (localStorage). It never stores passwords, passphrases,
+       e-mail addresses, amounts or transaction text: only event names, times, the page you were on and error messages. */
+    const APPLOG_KEY = 'dashboard_applog', APPLOG_MAX = 400;
+    let appLogBuf = null, appLogTimer = null;
+    function appLogEntries() {
+        if (appLogBuf) return appLogBuf;
+        try { appLogBuf = JSON.parse(localStorage.getItem(APPLOG_KEY) || '[]'); } catch (_) { appLogBuf = []; }
+        if (!Array.isArray(appLogBuf)) appLogBuf = [];
+        appLogBuf = appLogBuf.filter(e => e && typeof e === 'object' && typeof e.t === 'number').slice(-APPLOG_MAX);
+        return appLogBuf;
+    }
+    function appLogClean(s, max) {
+        return String(s == null ? '' : s)
+            .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, '[token]')
+            .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]')
+            .replace(/[A-Za-z0-9+\/=_-]{40,}/g, '[long-text]')
+            .replace(/\s+/g, ' ').trim().slice(0, max || 300);
+    }
+    function appLogSave() {
+        clearTimeout(appLogTimer); appLogTimer = null;
+        try { localStorage.setItem(APPLOG_KEY, JSON.stringify(appLogEntries())); } catch (_) { /* storage full or blocked: the log still works for this visit */ }
+    }
+    /* level: 'info' | 'warn' | 'error'. mergeKey: repeated events with the same key are folded into one line with a count. */
+    function appLog(level, where, msg, mergeKey) {
+        try {
+            const buf = appLogEntries(), now = Date.now();
+            const lvl = level === 'error' || level === 'warn' ? level : 'info';
+            const last = buf[buf.length - 1];
+            if (mergeKey && last && last.k === mergeKey && last.l === lvl && now - last.t < 600000) {
+                last.n = (last.n || 1) + 1; last.t = now; last.m = appLogClean(msg);
+            } else {
+                buf.push({ t: now, l: lvl, w: appLogClean(where, 40), m: appLogClean(msg), v: (typeof currentView === 'string' ? currentView : ''), n: 1, k: mergeKey || '' });
+                if (buf.length > APPLOG_MAX) buf.splice(0, buf.length - APPLOG_MAX);
+            }
+            if (!appLogTimer) appLogTimer = setTimeout(appLogSave, 500);
+            if (typeof activityLogRefresh === 'function') activityLogRefresh();
+        } catch (_) { /* logging must never break the app */ }
+    }
+    /* a plain-language message for "the cloud could not be reached" errors; any other message is returned unchanged */
+    function friendlyNetMsg(m) {
+        const s = String((m && m.message) || m || '');
+        if (/failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet|err_network|err_name_not_resolved|timed? ?out|retryable/i.test(s)) {
+            const off = (typeof navigator !== 'undefined' && navigator.onLine === false);
+            return off ? 'You appear to be offline. Check your internet connection and try again. Your data is safe.'
+                : "Can't reach the cloud right now. Check your internet connection (and any VPN or blocker), then try again in a minute. Your data is safe.";
+        }
+        return s;
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('error', e => { appLog('error', 'script error', (e.message || 'Unknown error') + (e.filename ? ' @ ' + String(e.filename).split('/').pop() + ':' + (e.lineno || '?') : '')); });
+        window.addEventListener('unhandledrejection', e => { const r = e && e.reason; appLog('error', 'unhandled promise', (r && (r.message || r)) || 'Unknown error'); });
+        window.addEventListener('offline', () => appLog('warn', 'network', 'The browser went offline'));
+        window.addEventListener('online', () => appLog('info', 'network', 'The browser is back online'));
+        window.addEventListener('pagehide', () => { if (appLogTimer) appLogSave(); });
+    }
+
+
+    /* ---------- "Clear this device": erase everything this browser remembers about the dashboard ---------- */
+    const DEVICE_WIPE = /^(dashboard_|hc_|mt_|nw_)/;
+    const DEVICE_KEEP = ['dashboard_theme', 'dashboard_fx', 'dashboard_fx_cfg', 'dashboard_fx_last_on', 'dashboard_due_days', 'dashboard_clean_on_lock'];   // looks only, nothing private
+    function deviceCleanOnLock() { try { return localStorage.getItem('dashboard_clean_on_lock') === '1'; } catch (_) { return false; } }
+    function setDeviceCleanOnLock(on) { try { if (on) localStorage.setItem('dashboard_clean_on_lock', '1'); else localStorage.removeItem('dashboard_clean_on_lock'); } catch (_) { } }
+    function wipeDeviceTraces() {
+        let n = 0;
+        try { appLogBuf = []; } catch (_) { }
+        try {
+            Object.keys(localStorage).filter(k => DEVICE_WIPE.test(k) && !DEVICE_KEEP.includes(k)).forEach(k => { localStorage.removeItem(k); n++; });
+        } catch (_) { }
+        try { sessionStorage.clear(); } catch (_) { }
+        return n;
+    }
+    async function clearThisDevice() {
+        const signedIn = typeof masterKey !== 'undefined' && !!masterKey;
+        if (!await uiConfirm((signedIn ? 'This will lock the vault, then erase' : 'This will erase') + ' everything this browser remembers about the dashboard: safety copies, the activity log, the remembered e-mail, reminders and "fine" marks.\n\nYour cloud data is not touched, and you can sign in again any time.\n\nFiles you downloaded (backups, archives, CSV) stay in your Downloads folder. Delete those yourself.', { title: 'Clear this device', okText: signedIn ? 'Lock and clear' : 'Clear', danger: true })) return;
+        if (signedIn) await lockVault();
+        wipeDeviceTraces();
+        setTimeout(() => location.reload(), 100);
     }
 
     function dismissToast() { clearTimeout(toastTimer); const t = document.getElementById('toast'); if (t) t.className = ''; }

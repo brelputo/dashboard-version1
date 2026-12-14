@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11-gemini-cats';
+window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-14-clear-device2';
 /* LEDGER: the Transactions page, the New Transaction window, recurring bills, due-soon alerts and row selection.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -156,7 +156,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11
         }
     }
 
-    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); closeScheduleModal(); closeGoalModal(); closeGoalFundModal(); try { closeSubEditModal(); } catch (_) { } try { uiCloseAll(); } catch (_) { } }   // goal and fund windows close on Escape/backdrop too
+    function closeAllModals() { try { cancelTransferLink(); } catch (_) { } closeRecurringModal(); closeTransactionModal(); closeBudgetModal(); closeSecurityModal(); if (typeof closeFxModal === "function") closeFxModal(); closeScheduleModal(); closeGoalModal(); closeGoalFundModal(); try { closeSubEditModal(); } catch (_) { } try { uiCloseAll(); } catch (_) { } }   // goal and fund windows close on Escape/backdrop too
 
     function periodSummaryFor(monthKey) {
         const f = getMonthFinancials(monthKey);
@@ -168,10 +168,10 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11
         if (!el) return;
         const s = periodSummaryFor(activeMonthKey);
         document.getElementById('tx-credits-rcvd').innerText = fmt(s.creditsRcvd);
-        const txToRecv = document.getElementById('tx-credits-toreceive');
-        if (txToRecv) {
-            txToRecv.innerText = fmt(s.creditsToReceive);
-            txToRecv.className = s.creditsToReceive > 0 ? 'text-success' : '';
+        const txRecv = document.getElementById('tx-credits-recv');
+        if (txRecv) {
+            txRecv.innerText = fmt(s.creditsToReceive);
+            txRecv.className = s.creditsToReceive > 0 ? 'text-success' : '';
         }
         document.getElementById('tx-debits-paid').innerText = fmt(s.debitsPaid);
         const txToPay = document.getElementById('tx-debits-topay');
@@ -182,7 +182,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11
         const txProj = document.getElementById('tx-proj-bal');
         if (txProj) {
             txProj.innerText = fmt(s.projectedBal);
-            txProj.className = s.projectedBal > 0 ? 'text-success' : (s.projectedBal < 0 ? 'text-danger' : '');
+            txProj.className = s.projectedBal < 0 ? 'text-danger' : 'text-success';
         }
         document.getElementById('tx-ps-month').innerText = currentMonthLabel();
     }
@@ -669,6 +669,7 @@ window.__build = window.__build || {}; window.__build['ledger.js'] = '2026-12-11
         const picked = ds ? ds.data.filter(t => selectedTx.has(t) && !isRolloverTx(t)) : [];
         if (!picked.length) { showToast('Tick the lines you want to delete first', true); return; }
         if (!await uiConfirm(`Delete ${picked.length} selected line${picked.length === 1 ? '' : 's'}?`, { title: 'Delete selected', okText: 'Delete', danger: true })) return;
+        if (typeof takeSafetySnapshot === 'function') takeSafetySnapshot(`Before deleting ${picked.length} selected line${picked.length === 1 ? '' : 's'}`);
         const removed = [];
         picked.forEach(t => {
             const idx = ds.data.indexOf(t);

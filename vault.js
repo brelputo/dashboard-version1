@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-gemini-cats';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-14-clear-device2';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -157,7 +157,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             setLoginInfo(/signups? (are )?(not allowed|disabled)|not allowed for this instance/i.test(m) ? 'Creating accounts is switched off for this dashboard. Ask the owner.'
                 : /already (been )?registered|already exists/i.test(m) ? 'An account with that email already exists. Sign in instead.'
                 : /rate|seconds|too many/i.test(m) ? 'Too many requests. Wait a minute and try again.'
-                : (m || 'Could not create the account.'), true);
+                : (friendlyNetMsg(m) || 'Could not create the account.'), true);
         } finally { btn.disabled = false; }
     }
 
@@ -176,7 +176,8 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             if (error) throw error;
             setLoginInfo('If an account exists for that email, a reset link is on its way. Open it in this same browser.', false);
         } catch (e) {
-            setLoginInfo(/rate|seconds|too many/i.test(e.message || '') ? 'Too many requests. Wait a minute and try again.' : (e.message || 'Could not send the reset email.'), true);
+            appLog('error', 'password reset', (e && e.message) || 'Could not send the reset email');
+            setLoginInfo(/rate|seconds|too many/i.test(e.message || '') ? 'Too many requests. Wait a minute and try again.' : (friendlyNetMsg(e.message) || 'Could not send the reset email.'), true);
         } finally { btn.disabled = false; }
     }
 
@@ -375,6 +376,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1500);
+            appLog('info', 'backup', 'Encrypted backup file downloaded');
             markBackupDone();
             showToast('Backup downloaded (zip, encrypted)');
         } catch (e) {
@@ -429,14 +431,18 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         unlocking = true;
         let signedIn = false;
         const goBtn = document.getElementById('unlock-btn');
+        const t0 = Date.now(); let stage = 'account password check';
+        appLog('info', 'sign-in', 'Sign-in started');
         try {
             setLoginBusy(true);
             const { error: authErr } = await authClient.auth.signInWithPassword({ email: acctEmail, password: acctPwd });
             if (authErr) throw new Error(/invalid login/i.test(authErr.message) ? 'Wrong account email or password.' : authErr.message);
-            signedIn = true;
+            signedIn = true; stage = 'loading and unlocking the vault';
             supabaseClient = authClient;
             activeAcctEmail = acctEmail;
             await fetchAndDecryptCloudData();
+            if (typeof migrateSafetySnapshots === 'function') migrateSafetySnapshots();
+            appLog('info', 'sign-in', 'Signed in and vault unlocked (' + (Date.now() - t0) + ' ms, ' + accounts.length + ' account' + (accounts.length === 1 ? '' : 's') + ')');
             try { localStorage.setItem('dashboard_acct_email', acctEmail); } catch (_) { }
             document.getElementById('acct-pwd').value = '';
             document.getElementById('master-pwd').value = '';
@@ -488,7 +494,9 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             vaultKey = null;
             vaultSalt = null;
             goBtn.classList.remove('success');
-            showLoginError(signedIn ? 'Could not unlock: ' + e.message : e.message);
+            const raw = (e && e.message) || String(e);
+            appLog('error', 'sign-in', 'Failed during ' + stage + ': ' + raw);
+            showLoginError(signedIn ? 'Could not unlock: ' + friendlyNetMsg(raw) : friendlyNetMsg(raw));
         } finally {
             setLoginBusy(false);
             unlocking = false;
@@ -502,11 +510,15 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         }
         if ((saveTimer || saving) && !await uiConfirm('You have changes that are still saving. Reload from the cloud anyway?', { title: 'Reload from cloud', okText: 'Reload anyway' })) return;
         try {
+            if (Array.isArray(accounts) && accounts.length) takeSafetySnapshot('Before reloading from cloud');
             await reloadFromCloud();
+            try { localStorage.setItem('mt_last_cloud_check_ms', String(Date.now())); } catch (_) { }
             setSyncStatus('');
+            appLog('info', 'cloud load', 'Refreshed from the cloud');
             showToast("Refreshed & synced from cloud!");
         } catch (e) {
-            showToast('Refresh failed: ' + e.message, true);
+            appLog('error', 'cloud load', 'Refresh failed: ' + ((e && e.message) || e));
+            showToast('Refresh failed: ' + friendlyNetMsg(e), true);
         }
     }
 
@@ -520,10 +532,12 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             const endTime = performance.now();
             const latency = Math.round(endTime - startTime);
             if (error) throw error;
+            appLog('info', 'connection test', 'Database connection OK (' + latency + ' ms)');
             showToast(`DB Connection Successful! (${latency}ms)`);
             uiAlert(`Database connection test passed.\nLatency: ${latency}ms`, 'Connection OK');
         } catch (e) {
-            uiAlert('Database connection test failed: ' + e.message, 'Connection failed');
+            appLog('error', 'connection test', 'Database connection failed: ' + ((e && e.message) || e));
+            uiAlert('Database connection test failed: ' + friendlyNetMsg(e), 'Connection failed');
         }
     }
 
@@ -573,6 +587,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
     }
 
     async function fetchAndDecryptCloudData() {
+        const tLoad = Date.now();
         const { data, error } = await supabaseClient
             .from('user_finances')
             .select('*')
@@ -586,6 +601,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             loadAccountsFromVault(parsedVault);
             normalizeVault();
             if (!stored.startsWith(VAULT_PREFIX) && hasSubtle()) saveToSupabase();
+            appLog('info', 'cloud load', 'Vault downloaded and decrypted (' + (Date.now() - tLoad) + ' ms)');
         } else {
             /* first sign-in for this account: the passphrase typed now becomes the vault key, so make sure it was typed correctly */
             if (masterKey.length < 8) throw new Error('For a new vault, use a passphrase of at least 8 characters. Nothing was created.');
@@ -596,6 +612,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
     }
 
     async function lockVault() {
+        appLog('info', 'lock', 'Vault locked');
         setTimeout(() => { if (typeof updateBackupUi === 'function') updateBackupUi(); }, 0);
         for (let i = 0; i < 100 && (saveTimer || saving); i++) {
             if (saving) await new Promise(r => setTimeout(r, 100));
@@ -649,6 +666,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         });
         const em = document.getElementById('acct-email');
         setTimeout(() => (em.value ? document.getElementById('acct-pwd') : em).focus(), 60);
+        if (typeof deviceCleanOnLock === 'function' && deviceCleanOnLock()) { wipeDeviceTraces(); setTimeout(() => location.reload(), 150); }   // "work computer" mode
     }
 
     function saveToSupabase() {
@@ -665,7 +683,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         if (!supabaseClient || !masterKey) return;
         if (saving) { saveToSupabase(); return; }
         saving = true;
-        const client = supabaseClient;
+        const client = supabaseClient, tSave = Date.now();
         try {
             const vaultPayload = buildVaultPayload();
             const encryptedString = await encryptVault(vaultPayload);
@@ -682,6 +700,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
                     'Use the cloud version: throw away your recent edits here and load what is in the cloud.',
                     [{ text: 'Use the cloud version', value: 'cloud', kind: 'secondary' }, { text: 'Keep this device', value: 'device' }],
                     { title: 'Changed on another device', locked: true });
+                appLog('warn', 'cloud save', 'Vault was changed on another device; asked which version to keep');
                 if (pick === null) { setSyncStatus('error'); return; }   // the vault was locked meanwhile: change nothing
                 if (pick === 'cloud') {
                     await reloadFromCloud();
@@ -698,11 +717,13 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
             if (result.error) throw result.error;
             lastSyncedCipher = encryptedString;
             lastSaveOkMs = Date.now();
+            appLog('info', 'cloud save', 'Saved to the cloud (' + (Date.now() - tSave) + ' ms)', 'save-ok');
             setSyncStatus('');
         } catch (e) {
             console.error('Cloud save failed:', e);
+            appLog('error', 'cloud save', 'Save failed: ' + ((e && e.message) || e));
             setSyncStatus('error');
-            showToast('⚠️ Cloud save failed: ' + (e.message || e), true);
+            showToast('⚠️ Cloud save failed: ' + friendlyNetMsg(e), true);
         } finally {
             saving = false;
         }
@@ -721,6 +742,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         downloadAnchor.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         markBackupDone(true);
+        appLog('info', 'backup', 'Readable backup file downloaded');
         showToast("Backup downloaded successfully");
     }
 
@@ -744,16 +766,19 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
                 }
                 if (!imported || typeof imported !== 'object') throw new Error('not an object');
                 if (Array.isArray(imported.accounts) && imported.accounts.length) {
+                    if (Array.isArray(accounts) && accounts.length) takeSafetySnapshot('Before restoring backup (' + file.name + ')');
                     loadAccountsFromVault(imported);
                     ensureYearDatasetsExist(selectedYear);
                     document.getElementById('budget-rollover-toggle').checked = enableBudgetRollover;
                     syncRolloverBalances(selectedYear); sortTransactions(); saveToSupabase(); updateAccountUi(); showView(currentView === 'accounts' ? 'dashboard' : currentView);
+                    appLog('info', 'restore', 'Restored ' + imported.accounts.length + ' account(s) from a backup file');
                     showToast('Successfully restored all accounts from backup & synced!');
                     return;
                 }
                 const looksLikeMonths = o => o && typeof o === 'object' && Object.values(o).some(v => v && Array.isArray(v.data));
                 const incomingDatasets = imported.categories && imported.datasets ? imported.datasets : imported;
                 if (!looksLikeMonths(incomingDatasets)) throw new Error('no month data found');
+                if (Array.isArray(accounts) && accounts.length) takeSafetySnapshot('Before restoring backup (' + file.name + ')');
                 if (imported.categories && imported.datasets) {
                     categories = imported.categories;
                     creditCategories = imported.creditCategories || creditCategories;
@@ -780,8 +805,10 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
                 sortTransactions();
                 saveToSupabase();
                 renderApp();
+                appLog('info', 'restore', 'Restored from a backup file');
                 showToast("Successfully restored from backup & synced!");
             } catch (err) {
+                appLog('error', 'restore', 'Backup file was not restored: ' + (/^encrypted:/.test(String((err && err.message) || '')) ? 'could not open the encrypted backup' : 'invalid file format'));
                 uiAlert(/^encrypted:/.test(String(err && err.message))
                     ? 'This encrypted backup could not be opened. It has to be opened with the same password it was created with.'
                     : 'Invalid backup file format.', 'Backup not restored');
@@ -789,4 +816,209 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-11-
         };
         if (isZip) reader.readAsArrayBuffer(file); else reader.readAsText(file);
         input.value = '';
+    }
+
+    /* ---------- SAFETY SNAPSHOTS & BACKUP INSPECTOR ---------- */
+    const SAFETY_SNAP_KEY = 'dashboard_safety_snapshots';
+    const SAFETY_SNAP_MAX = 5;
+
+    function getSafetySnapshots() {
+        try {
+            const arr = JSON.parse(localStorage.getItem(SAFETY_SNAP_KEY) || '[]');
+            return Array.isArray(arr) ? arr : [];
+        } catch (_) { return []; }
+    }
+
+    function saveSafetySnapshots(list) {
+        const arr = Array.isArray(list) ? list.slice(0, SAFETY_SNAP_MAX) : [];
+        while (arr.length >= 0) {
+            try {
+                localStorage.setItem(SAFETY_SNAP_KEY, JSON.stringify(arr));
+                return true;
+            } catch (_) {
+                if (!arr.length) return false;
+                arr.pop(); // drop oldest snapshot if localStorage quota is tight
+            }
+        }
+        return false;
+    }
+
+    function countVaultLines(payload) {
+        if (!payload || typeof payload !== 'object') return 0;
+        const list = Array.isArray(payload.accounts) ? payload.accounts : [{ data: payload.datasets ? payload : { datasets: payload } }];
+        let n = 0;
+        list.forEach(a => {
+            const ds = (a && a.data && a.data.datasets) || (a && a.datasets) || {};
+            Object.values(ds).forEach(m => { if (m && Array.isArray(m.data)) n += m.data.length; });
+        });
+        return n;
+    }
+
+    /* Safety copies are encrypted with your vault passphrase before they are kept in this browser,
+       so nobody who opens this browser's storage can read your finances. */
+    function takeSafetySnapshot(reason) {
+        try {
+            if (!masterKey) return null;
+            captureActiveAccount();
+            const payload = buildVaultPayload();
+            if (!payload || !Array.isArray(payload.accounts) || !payload.accounts.length) return null;
+            const snap = {
+                id: 'snap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                at: Date.now(),
+                reason: String(reason || 'Manual safety copy').slice(0, 120),
+                accountsCount: payload.accounts.length,
+                linesCount: countVaultLines(payload),
+                kb: 0
+            };
+            const pending = encryptVault(payload);   // reads the data right now; the lock-up itself finishes a moment later
+            pending.then(cipher => {
+                snap.cipher = cipher;
+                snap.kb = Math.max(1, Math.round(cipher.length / 1024));
+                const list = getSafetySnapshots();
+                list.unshift(snap);
+                saveSafetySnapshots(list);
+                if (typeof appLog === 'function') appLog('info', 'safety', 'Saved safety copy: ' + snap.reason);
+                if (typeof renderMaintenance === 'function' && currentView === 'maint') renderMaintenance();
+            }).catch(e => { if (typeof appLog === 'function') appLog('error', 'safety', 'Could not save a safety copy: ' + ((e && e.message) || e)); });
+            snap.done = pending;
+            return snap;
+        } catch (_) { return null; }
+    }
+
+    /* older builds kept plain copies: lock them up (or drop them if that is not possible) */
+    async function migrateSafetySnapshots() {
+        try {
+            const list = getSafetySnapshots();
+            if (!list.some(s => s && s.payload && !s.cipher)) return;
+            const out = [];
+            for (const s of list) {
+                if (s && s.payload && !s.cipher) {
+                    try { s.cipher = await encryptVault(s.payload); s.kb = Math.max(1, Math.round(s.cipher.length / 1024)); } catch (_) { continue; }
+                    delete s.payload;
+                }
+                if (s) out.push(s);
+            }
+            saveSafetySnapshots(out);
+        } catch (_) { /* best effort */ }
+    }
+
+    async function restoreSafetySnapshot(id) {
+        const list = getSafetySnapshots();
+        const snap = list.find(s => s && s.id === id);
+        if (!snap || !(snap.cipher || snap.payload)) { showToast('That safety copy could not be found', true); return false; }
+        let payload;
+        try { payload = snap.cipher ? await decryptVault(snap.cipher) : snap.payload; }
+        catch (_) { showToast('That safety copy was made with a different passphrase and cannot be opened', true); return false; }
+        const ok = await uiConfirm(`Restore your dashboard to the safety copy from ${new Date(snap.at).toLocaleString('en-AU')}?
+
+Reason: ${snap.reason}
+(${snap.accountsCount} account${snap.accountsCount === 1 ? '' : 's'}, ${snap.linesCount} lines)
+
+A copy of your current state will be saved first just in case.`, { title: 'Restore previous version', okText: 'Restore' });
+        if (!ok) return false;
+        const cur = takeSafetySnapshot('Before restoring version from ' + new Date(snap.at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }));
+        if (cur && cur.done) { try { await cur.done; } catch (_) { } }
+        try {
+            loadAccountsFromVault(payload);
+            normalizeVault();
+            ensureYearDatasetsExist(selectedYear);
+            const roll = document.getElementById('budget-rollover-toggle');
+            if (roll) roll.checked = enableBudgetRollover;
+            syncRolloverBalances(selectedYear);
+            sortTransactions();
+            saveToSupabase();
+            updateAccountUi();
+            showView(currentView === 'maint' ? 'maint' : (currentView === 'accounts' ? 'dashboard' : currentView));
+            if (typeof appLog === 'function') appLog('info', 'restore', 'Restored safety copy: ' + snap.reason);
+            showToast('Previous version restored');
+            return true;
+        } catch (e) {
+            if (typeof appLog === 'function') appLog('error', 'restore', 'Safety copy restore failed: ' + ((e && e.message) || e));
+            showToast('Could not restore that version', true);
+            return false;
+        }
+    }
+
+    function deleteSafetySnapshot(id) {
+        const list = getSafetySnapshots().filter(s => s && s.id !== id);
+        saveSafetySnapshots(list);
+        if (typeof renderMaintenance === 'function' && currentView === 'maint') renderMaintenance();
+    }
+
+    function summarizeBackupPayload(imported) {
+        const acctsRaw = Array.isArray(imported && imported.accounts) && imported.accounts.length
+            ? imported.accounts
+            : [{ id: 'single', name: 'Single account backup', type: 'everyday', data: (imported && imported.datasets) ? imported : { datasets: imported || {} } }];
+        let totalLines = 0, minIso = '', maxIso = '', budgetsCount = 0, schedulesCount = 0, subscriptionsCount = 0, recurringCount = 0, goalsCount = 0;
+        const accounts = acctsRaw.map(a => {
+            const d = (a && a.data) || {};
+            const ds = d.datasets || {};
+            let lines = 0, months = 0;
+            Object.values(ds).forEach(m => {
+                if (!m || !Array.isArray(m.data)) return;
+                months++;
+                m.data.forEach(t => {
+                    if (!t || typeof t !== 'object') return;
+                    lines++;
+                    const dt = String(t.date || '').trim();
+                    const mm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dt);
+                    if (mm) {
+                        const iso = mm[3] + '-' + mm[2] + '-' + mm[1];
+                        if (!minIso || iso < minIso) minIso = iso;
+                        if (!maxIso || iso > maxIso) maxIso = iso;
+                    }
+                });
+            });
+            totalLines += lines;
+            budgetsCount += Object.keys(d.categoryBudgets || {}).length;
+            schedulesCount += Array.isArray(d.schedules) ? d.schedules.length : 0;
+            subscriptionsCount += Array.isArray(d.subscriptions) ? d.subscriptions.length : 0;
+            recurringCount += Array.isArray(d.recurringTemplates) ? d.recurringTemplates.length : 0;
+            goalsCount += Array.isArray(d.savingsGoals) ? d.savingsGoals.length : 0;
+            return { id: a.id || a.name, name: a.name || 'Account', type: a.type || 'everyday', linesCount: lines, monthsCount: months };
+        });
+        const isoToAu = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+        return {
+            accountsCount: accounts.length,
+            accounts,
+            totalLines,
+            minDate: isoToAu(minIso),
+            maxDate: isoToAu(maxIso),
+            budgetsCount,
+            schedulesCount,
+            subscriptionsCount,
+            recurringCount,
+            goalsCount,
+            kb: Math.max(1, Math.round(JSON.stringify(imported).length / 1024))
+        };
+    }
+
+    async function parseBackupContent(rawOrBuf, fileName) {
+        const isZip = /\.zip$/i.test(String(fileName || ''));
+        let raw = '';
+        let format = isZip ? 'zip' : 'json';
+        let encrypted = false;
+        try {
+            if (isZip) raw = (await readZipText(rawOrBuf)).trim();
+            else raw = String(rawOrBuf || '').trim();
+            let imported;
+            try {
+                imported = JSON.parse(raw);
+            } catch (_) {
+                encrypted = true;
+                format = isZip ? 'encrypted zip' : 'encrypted';
+                imported = await decryptVault(raw);
+            }
+            if (!imported || typeof imported !== 'object') throw new Error('Not a valid backup object.');
+            const looksLikeMonths = o => o && typeof o === 'object' && Object.values(o).some(v => v && Array.isArray(v.data));
+            const validMulti = Array.isArray(imported.accounts) && imported.accounts.length > 0;
+            const validSingle = looksLikeMonths(imported.categories && imported.datasets ? imported.datasets : imported);
+            if (!validMulti && !validSingle) throw new Error('No accounts or month transactions found in this file.');
+            return { ok: true, format, encrypted, payload: imported, summary: summarizeBackupPayload(imported), error: '' };
+        } catch (err) {
+            const msg = encrypted
+                ? 'Could not unlock this encrypted backup. Make sure you are signed in with the same vault passphrase.'
+                : ((err && err.message) || 'Invalid backup file.');
+            return { ok: false, format, encrypted, payload: null, summary: null, error: msg };
+        }
     }

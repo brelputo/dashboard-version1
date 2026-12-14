@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-11-gemini-cats';
+window.__build = window.__build || {}; window.__build['startup.js'] = '2026-12-14-clear-device2';
 /* STARTUP: things that run once when the page opens (theme, login clock, listeners). Loaded last.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -128,3 +128,9 @@ document.addEventListener('click', e => {
     if (el) openCategoryInLedger(el.getAttribute('data-open-cat'));
 });
 initPrivacy();
+
+(function logStart() {
+    appLog('info', 'start', 'Opened (version ' + ((window.__build && window.__build['startup.js']) || '?') + ', ' + (location.protocol === 'file:' ? 'local file' : 'web page') + ', ' + (navigator.onLine === false ? 'offline' : 'online') + ')');
+    if (window.__missingFiles && window.__missingFiles.length) appLog('error', 'start', 'Files that did not load: ' + window.__missingFiles.join(', '));
+    if (window.__libSrc && (window.__libSrc.supabase === 'online' || window.__libSrc.crypto === 'online')) appLog('warn', 'start', 'A library was loaded from the internet instead of the folder (' + JSON.stringify(window.__libSrc) + ')');
+})();
