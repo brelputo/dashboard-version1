@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-14-clear-device2';
+window.__build = window.__build || {}; window.__build['health.js'] = '2026-12-15-password-lab2';
 /* HEALTH CHECK: 25 checks on your data (14 that look for real problems, 11 that point out things worth a look).
    It only READS. It works on the data as it is, on private copies, and never changes, saves or deletes anything.
    Part of the Financial Movement Dashboard. Plain script (not a module). */
@@ -1280,6 +1280,9 @@ function mtReminders(sc) {
     else if (now - lh >= 30 * 86400000) out.push({ level: 'warn', text: `No health check run in ${Math.floor((now - lh) / 86400000)} days.`, btn: 'Open Health check', fn: "showView('health')" });
 
     if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof masterKey !== 'undefined' && masterKey) {
+        const lp = mtGetMs('mt_last_pass_check_ms');
+        if (!lp) out.push({ level: 'info', text: 'You have not tested whether you remember your vault passphrase.', btn: 'Open Password lab', fn: "showView('pwlab')" });
+        else if (now - lp >= 180 * 86400000) out.push({ level: 'warn', text: `You last checked your vault passphrase ${Math.floor((now - lp) / 86400000)} days ago.`, btn: 'Open Password lab', fn: "showView('pwlab')" });
         if (!lc) out.push({ level: 'info', text: 'Cloud copy has not been compared with this device yet.', btn: 'Check cloud', fn: "runMaintenanceTests()" });
         else if (now - lc >= 21 * 86400000) out.push({ level: 'warn', text: `Cloud copy last checked ${mtAgo(lc)}.`, btn: 'Check cloud', fn: "runMaintenanceTests()" });
     }
@@ -1306,6 +1309,7 @@ const MT_KEY_INFO = {
     hc_last_run_ms: ['When the Health check last ran', 'private'],
     mt_last_cloud_check_ms: ['When the cloud copy was last compared', 'private'],
     mt_last_test_ms: ['When the data test last ran', 'private'],
+    mt_last_pass_check_ms: ['When you last checked your passphrase (date only)', 'private'],
     nw_goals_in_cash: ['Net worth option', 'private'],
     nw_unlinked_invest: ['Net worth option', 'private'],
     dashboard_theme: ['Light or dark theme', 'look'],
@@ -1441,8 +1445,10 @@ function renderMaintenance() {
         <div class="card mt-card"><div class="mt-h"><div><h3>Duplicate finder</h3><div class="mt-what">Lists same-day, same-amount lines side by side so you can review and tick any accidental duplicates. Nothing is ever deleted automatically.</div></div><button type="button" class="btn btn-secondary" onclick="mtRunDuplicateScan()">${mtDupState ? 'Scan again' : 'Find duplicates'}</button></div>${dupHtml}</div>
         <div class="card mt-card"><div class="mt-h"><div><h3>Category tidy-up</h3><div class="mt-what">Finds categories that look the same (e.g. "Groceries" vs "groceries ") or have never been used, and moves transactions and budgets safely when merging.</div></div><button type="button" class="btn btn-secondary" onclick="mtCatOpen = true; renderMaintenance()">${mtCatOpen ? 'Scan again' : 'Check categories'}</button></div>${catHtml}</div>
         <div class="card mt-card"><div class="mt-h"><div><h3>Old data archive</h3><div class="mt-what">Export older years to a separate file and optionally remove them from the active dashboard to keep things fast.</div></div></div>${archHtml}</div>
-        <div class="card mt-card"><div class="mt-h"><div><h3>Work or shared computer</h3><div class="mt-what">Erases everything this browser remembers about the dashboard: safety copies, activity log, remembered e-mail, reminders. Your cloud data is not touched. Downloaded files stay in your Downloads folder, so delete those yourself.</div></div><div class="btn-action-row"><button type="button" class="btn btn-secondary" onclick="mtDeviceOpen = !mtDeviceOpen; renderMaintenance()">${mtDeviceOpen ? 'Hide' : 'Show what this browser remembers'}</button><button type="button" class="btn btn-danger" onclick="clearThisDevice()">Lock and clear this device</button></div></div>${mtDeviceHtml()}
-            <label class="mt-nudge" style="cursor:pointer"><span>Always clear this browser automatically whenever I lock (also when it locks itself after being idle)</span><input type="checkbox" id="mt-clean-on-lock" ${deviceCleanOnLock() ? 'checked' : ''} onchange="setDeviceCleanOnLock(this.checked); showToast(this.checked ? 'This browser will be cleared every time you lock' : 'Automatic clearing is off')"></label></div>
+        <div class="card mt-card"><div class="mt-h"><div><h3>Private mode (work or shared computer)</h3><div class="mt-what">When on, this browser forgets everything about the dashboard every time you lock, sign out or close the tab. Your cloud data is not touched. Downloaded files stay in your Downloads folder, so delete those yourself.</div></div>
+            <div class="pm-row"><label class="fx-toggle"><input type="checkbox" class="private-toggle" role="switch" aria-label="Private mode" ${deviceCleanOnLock() ? 'checked' : ''} onchange="setPrivateMode(this.checked)"><span class="fx-track"><span class="fx-knob"></span></span><span class="fx-text">Private mode</span></label><button type="button" class="help" data-help="When on, this browser forgets everything about the dashboard (remembered e-mail, activity log, safety copies) every time you lock, sign out or close the tab. Your cloud data is not touched. Downloaded files stay in your Downloads folder." aria-label="What is Private mode?">?</button></div></div>
+            <div class="mt-nudge"><span>Wipe this browser right now (locks the vault first)</span><button type="button" class="btn-danger" style="padding:8px 12px;font-size:.85rem" onclick="clearThisDevice()">Lock and clear this device</button></div>
+            <div style="margin-top:8px"><button type="button" class="btn btn-secondary" onclick="mtDeviceOpen = !mtDeviceOpen; renderMaintenance()">${mtDeviceOpen ? 'Hide' : 'Show what this browser remembers'}</button></div>${mtDeviceHtml()}</div>
         <div class="card mt-card"><div class="mt-h"><div><h3>Keep it safe</h3><div class="mt-what">Backups, cloud and connection tools in one place.</div></div></div>
             <div class="mt-tools">
                 <button type="button" class="btn btn-secondary" onclick="exportEncryptedBackup().then(renderMaintenance)">Back up now (encrypted)</button>
@@ -1541,4 +1547,71 @@ function downloadDiagnosticReport() {
     if (typeof appLog === 'function') appLog('info', 'maintenance', 'Downloaded diagnostic report');
     showToast('Diagnostic report downloaded (no personal data inside)');
     return report;
+}
+
+// ===== PASSWORD LAB =====
+// The word list is big (~740 KB), so the engine file pwlab.js is loaded only the first time this page opens.
+let pwLabState = 'idle';   // idle | loading | ready | failed
+let pwLabWaiters = [];
+// Loads pwlab.js once and starts the engine; calls cb(true/false) when done.
+function pwLabEnsure(cb) {
+    if (pwLabState === 'ready') { cb(true); return; }
+    if (pwLabState === 'failed') { cb(false); return; }
+    pwLabWaiters.push(cb);
+    if (pwLabState === 'loading') return;
+    pwLabState = 'loading';
+    const finish = ok => {
+        let good = false;
+        if (ok && typeof window.initPasswordLab === 'function') {
+            try { window.initPasswordLab(); good = true; } catch (e) { try { appLog('error', 'pwlab', 'start failed: ' + (e && e.message)); } catch (_) { } }
+        }
+        pwLabState = good ? 'ready' : 'failed';
+        const w = pwLabWaiters; pwLabWaiters = [];
+        w.forEach(f => { try { f(good); } catch (_) { } });
+    };
+    const sc = document.createElement('script');
+    sc.src = 'pwlab.js';
+    sc.onload = () => finish(true);
+    sc.onerror = () => finish(false);
+    document.head.appendChild(sc);
+}
+function renderPwLab() {
+    const load = document.getElementById('pl-loading');
+    const wrap = document.getElementById('pl-wrap');
+    if (!load || !wrap) return;
+    if (pwLabState !== 'ready') { load.style.display = ''; load.textContent = 'Loading the word list…'; wrap.style.display = 'none'; }
+    pwLabEnsure(ok => {
+        if (ok) { load.style.display = 'none'; wrap.style.display = ''; }
+        else { load.style.display = ''; load.textContent = 'The Password lab file (pwlab.js) could not be loaded. Make sure it is in the same folder as index.html, then reload.'; }
+    });
+}
+// Called when the vault locks: forget anything typed or generated in the lab.
+function pwLabClear() {
+    ['pl-pw-input', 'pl-ctx-input'].forEach(id => { const e = document.getElementById(id); if (e && e.value) { e.value = ''; e.dispatchEvent(new Event('input')); } });
+    const g = document.getElementById('pl-gen-output'); if (g) g.textContent = '—';
+    try { if (typeof window.plQuizClear === 'function') window.plQuizClear(); } catch (_) { }
+    ['sp-old', 'sp-new', 'sp-new2'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    try { spStrengthUpdate(); } catch (_) { }
+}
+
+// Live strength bar under "New passphrase" (Security window). Advice only; nothing is stored or logged.
+function spStrengthUpdate() {
+    const box = document.getElementById('sp-strength'), inp = document.getElementById('sp-new');
+    if (!box || !inp) return;
+    const v = inp.value.trim();
+    if (!v) { box.style.display = 'none'; return; }
+    pwLabEnsure(ok => {
+        if (inp.value.trim() !== v) return;   // typed more meanwhile: a newer call will update
+        if (!ok || typeof window.plAssess !== 'function') { box.style.display = 'none'; return; }
+        const a = window.plAssess(v);
+        if (!a) { box.style.display = 'none'; return; }
+        box.style.display = '';
+        const lab = document.getElementById('sp-st-label');
+        lab.textContent = a.rating.label; lab.style.color = a.rating.color;
+        document.getElementById('sp-st-detail').textContent = Math.round(a.bits) + ' bits · 1 GPU would need about ' + a.g1text;
+        const f = document.getElementById('sp-st-fill');
+        f.style.width = Math.max(4, Math.min(100, Math.round(a.bits))) + '%'; f.style.background = a.rating.color;
+        const tip = document.getElementById('sp-st-tip');
+        tip.textContent = a.bits < 60 ? 'Tip: use the 7-word generator in the Password lab (about 83 bits). Your vault is only as safe as this passphrase.' : (a.bits < 80 ? 'Good. A few more random words would make it Very Strong.' : 'Very strong. Write it down somewhere safe: nobody can recover it for you.');
+    });
 }

@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-14-clear-device2';
+window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-15-password-lab2';
 /* STATE: settings, default data and the values the whole app shares. Loaded first.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -163,7 +163,8 @@ window.__build = window.__build || {}; window.__build['state.js'] = '2026-12-14-
         forecast:      { pane: 'forecast-view',      month: false, year: false },
         health:        { pane: 'health-view',        month: false, year: false },
         applog:        { pane: 'applog-view',        month: false, year: false },
-        maint:         { pane: 'maint-view',         month: false, year: false }
+        maint:         { pane: 'maint-view',         month: false, year: false },
+        pwlab:         { pane: 'pwlab-view',         month: false, year: false }
     };
 
     let editingBudgetCat = null;

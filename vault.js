@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-14-clear-device2';
+window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-15-password-lab2';
 /* VAULT: sign-in, encryption, cloud sync (Supabase), lock/unlock, backups and import.
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -209,6 +209,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-14-
     function openSecurityModal() {
         ['sp-old', 'sp-new', 'sp-new2', 'ap-old', 'ap-new', 'ap-new2'].forEach(id => { document.getElementById(id).value = ''; });
         secMsg('sp-msg', ''); secMsg('ap-msg', '');
+        try { spStrengthUpdate(); } catch (_) { }
         document.getElementById('security-modal').style.display = 'flex';
         document.getElementById('sp-old').focus();
     }
@@ -624,6 +625,7 @@ window.__build = window.__build || {}; window.__build['vault.js'] = '2026-12-14-
         try { if (supabaseClient) await supabaseClient.auth.signOut({ scope: 'local' }); } catch (_) { }
         supabaseClient = null;
         masterKey = '';
+        try { if (typeof pwLabClear === 'function') pwLabClear(); } catch (_) { }
         lastSyncedCipher = null;
         setSyncStatus('');
         document.body.classList.add('locked');

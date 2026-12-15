@@ -1,4 +1,4 @@
-window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-14-clear-device2';
+window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-15-password-lab2';
 /* HELPERS: small tools used everywhere (money format, dates, toast messages, theme and glass switch).
    Part of the Financial Movement Dashboard. Plain script (not a module): functions here are shared with the other js files. */
 
@@ -583,6 +583,20 @@ window.__build = window.__build || {}; window.__build['helpers.js'] = '2026-12-1
         } catch (_) { }
         try { sessionStorage.clear(); } catch (_) { }
         return n;
+    }
+    /* Private mode: while on, the browser forgets everything about the dashboard when you lock, sign out or close the tab */
+    function syncPrivateToggles() {
+        const on = deviceCleanOnLock();
+        document.querySelectorAll('.private-toggle').forEach(el => { el.checked = on; });
+    }
+    function setPrivateMode(on) {
+        setDeviceCleanOnLock(!!on);
+        syncPrivateToggles();
+        appLog('info', 'private mode', on ? 'Private mode turned on' : 'Private mode turned off');
+        showToast(on ? 'Private mode is ON: this browser will forget everything when you lock or close the tab' : 'Private mode is OFF');
+    }
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('pagehide', () => { if (deviceCleanOnLock()) wipeDeviceTraces(); });
     }
     async function clearThisDevice() {
         const signedIn = typeof masterKey !== 'undefined' && !!masterKey;

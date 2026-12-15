@@ -1,6 +1,6 @@
 # Financial Movement Dashboard — audit and test notes
 
-Build: `2026-12-14-clear-device2`
+Build: `2026-12-15-password-lab2`
 
 ## Fixes included
 

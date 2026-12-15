@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="2026-12-14-clear-device2">
+<html lang="en" data-build="2026-12-15-password-lab2">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -91,7 +91,7 @@
                 <button type="button" class="pl-linkbtn" onclick="showLoginPanel('forgot')">Forgot your account password?</button>
                 <button type="button" class="pl-linkbtn" id="signup-link" onclick="showLoginPanel('signup')" hidden>New here? Create an account</button>
                 <button type="button" class="pl-linkbtn" id="log-link" onclick="downloadActivityLog()" title="A file you can send me if the sign-in does not work. It holds no passwords or finance data.">Having trouble? Download the activity log</button>
-                <button type="button" class="pl-linkbtn" id="clear-device-link" onclick="clearThisDevice()" title="Erases what this browser remembers about the dashboard (remembered e-mail, activity log, safety copies). Your cloud data is not touched.">Shared computer? Clear this device</button>
+                <div class="pm-row"><label class="fx-toggle"><input type="checkbox" class="private-toggle" role="switch" aria-label="Private mode" onchange="setPrivateMode(this.checked)"><span class="fx-track"><span class="fx-knob"></span></span><span class="fx-text">Private mode</span></label><button type="button" class="help" data-help="When on, this browser forgets everything about the dashboard (remembered e-mail, activity log, safety copies) every time you lock, sign out or close the tab. Your cloud data is not touched. Downloaded files stay in your Downloads folder." aria-label="What is Private mode?">?</button></div>
             </div>
             <div id="signup-panel" class="pl-panel" hidden>
                 <p class="pl-panel-note">Create your own account. Your data is separate from everyone else's. After this you sign in and choose a <strong>vault passphrase</strong>, which encrypts your data. <strong>Nobody can recover a forgotten passphrase.</strong></p>
@@ -514,7 +514,12 @@
             <h4>Change vault passphrase</h4>
             <p class="modal-note">Re-encrypts all your data with a new passphrase. Write the new one down: if it is lost, nobody can recover your data.</p>
             <div class="form-field"><label for="sp-old">Current passphrase</label><input type="password" id="sp-old" autocomplete="off"></div>
-            <div class="form-field"><label for="sp-new">New passphrase (10+ characters)</label><input type="password" id="sp-new" autocomplete="new-password"></div>
+            <div class="form-field"><label for="sp-new">New passphrase (10+ characters)</label><input type="password" id="sp-new" autocomplete="new-password" oninput="spStrengthUpdate()"></div>
+            <div class="sp-strength" id="sp-strength" style="display:none" role="status">
+                <div class="sps-row"><b id="sp-st-label"></b><span id="sp-st-detail"></span><button type="button" class="help" data-help="Live strength check using the Password lab. It runs in your browser only: what you type is not saved or logged. It is advice only and does not block saving." aria-label="About the strength check">?</button></div>
+                <div class="sps-bar"><div id="sp-st-fill"></div></div>
+                <div class="sps-tip" id="sp-st-tip"></div>
+            </div>
             <div class="form-field"><label for="sp-new2">Repeat new passphrase</label><input type="password" id="sp-new2" autocomplete="new-password" onkeydown="if(event.key==='Enter') changeVaultPassphrase()"></div>
             <label class="sec-check"><input type="checkbox" id="sp-backup" checked> Download a backup file first (recommended)</label>
             <div id="sp-msg" class="sec-msg" role="status"></div>
@@ -717,6 +722,13 @@
                             </div>
                             <button type="button" class="btn-secondary" onclick="closeSettingsModal(); clearThisDevice()">🧹 Clear device</button>
                         </div>
+                        <div class="settings-row">
+                            <div class="settings-row-info">
+                                <b>Private mode</b>
+                                <small>For a work or shared computer: the browser forgets everything about the dashboard whenever you lock, sign out or close the tab</small>
+                            </div>
+                            <label class="fx-toggle"><input type="checkbox" class="private-toggle" role="switch" aria-label="Private mode" onchange="setPrivateMode(this.checked)"><span class="fx-track"><span class="fx-knob"></span></span></label>
+                        </div>
                         <div class="settings-row settings-row-danger">
                             <div class="settings-row-info">
                                 <b>Delete this account</b>
@@ -809,11 +821,15 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 11v6c0 1.7 3.6 3 8 3 1.3 0 2.5-.1 3.6-.4"></path><path d="M18 15v6M15 18h6"></path></svg>
                 <span>Data maintenance</span>
             </button>
+            <button type="button" class="nav-item" data-view="pwlab" onclick="showView('pwlab')">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                <span>Password lab</span>
+            </button>
             <button type="button" class="nav-item" data-view="applog" onclick="showView('applog')">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect x="9" y="3" width="6" height="4" rx="1"></rect><path d="M9 12h6M9 16h4"></path></svg>
                 <span>Activity log</span>
             </button>
-            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-14-clear-device2</div>
+            <div class="build-tag" title="If something looks wrong, tell me this version">Version 2026-12-15-password-lab2</div>
             <button type="button" class="nav-item" onclick="lockVault()">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 <span>Lock vault</span>
@@ -980,6 +996,155 @@
             <button type="button" class="btn" onclick="openInterestEntry()">+ Add interest payment</button>
         </div>
         <div id="int-body"></div>
+    </div>
+
+    <!-- PASSWORD LAB VIEW (engine loads from pwlab.js the first time this page is opened) -->
+    <div id="pwlab-view" class="view-pane" style="display: none;">
+<div class="mv-head">
+  <div>
+    <h2 class="mv-title">Password lab<button type="button" class="help" data-help="Test how strong a password or passphrase is, and make strong new ones. Everything happens inside this page: nothing is sent over the internet, saved, or written to the activity log." aria-label="What is the Password lab?">?</button></h2>
+    <div class="mv-sub">Test how strong a password is. 100% offline: nothing is sent, saved or logged.</div>
+  </div>
+  <span class="pl-offline" title="No network, no storage"><span class="pl-dot"></span>100% Offline</span>
+</div>
+<div class="pl-loading" id="pl-loading">Loading the word list…</div>
+<div class="pl-wrap" id="pl-wrap" style="display:none">
+<section class="plcard">
+    <div class="input-wrap">
+      <input type="password" id="pl-pw-input" class="pw-input" placeholder="Type or paste a password or passphrase to test..." autocomplete="off" spellcheck="false" aria-label="Password to test">
+      <button type="button" class="plbtn-sec" id="pl-toggle-vis-btn" aria-label="Show password">👁️ Show</button>
+      <button type="button" class="plbtn-sec" id="pl-copy-pw-btn" aria-label="Copy password">📋 Copy</button>
+      <button type="button" class="plbtn-sec" id="pl-clear-pw-btn" aria-label="Clear password">✕</button>
+    </div>
+    <div class="ctx-row">
+      <input type="text" id="pl-ctx-input" class="ctx-input" placeholder="Optional personal context (e.g. name, city, birth year, app) to test targeted attacks..." autocomplete="off" spellcheck="false" aria-label="Personal context words">
+      <button type="button" class="help" data-help="Attackers often build custom wordlists from your name, city, birthday, or partner's name. Enter comma-separated words here to verify your password isn't vulnerable to targeted guessing (never saved)." aria-label="About personal context">?</button>
+    </div>
+
+    <div class="meter-head"><span class="title-with-help"><span class="pl-verdict-title">Verdict</span><button type="button" class="help" data-help="Very Weak to Very Strong is based on estimated bits: under 28 Very Weak, under 44 Weak, under 60 Fair, under 80 Strong, above that Very Strong. It is a best-case estimate of how hard the password is to guess." aria-label="About the verdict">?</button></span>
+      <span class="rating-badge" id="pl-rating-badge">Enter a password</span>
+      <span class="entropy-txt" id="pl-entropy-txt">0 bits · 0 chars</span>
+    </div>
+    <div class="bar-track"><div class="bar-fill" id="pl-bar-fill"></div></div>
+    <p class="est-note">Best-case estimate. It knows about 75,000 English words, names and places, common passwords, leetspeak, one-typo misspellings, keyboard walks, repeats and dates. Real attackers also use leaked-password lists with billions of entries, so treat anything below "Strong" as unsafe and even "Strong" as a ceiling, not a promise.
+      <button type="button" class="help" data-help="Bits measure how many guesses an attacker needs: every extra bit doubles it. 60 bits is about a billion billion guesses. Against your vault (PBKDF2, one graphics card, 20,000 guesses a second) that would take roughly 900,000 years on average." aria-label="What are bits?">?</button></p>
+
+    <div class="chips" id="pl-char-chips"><button type="button" class="help" data-help="These pills light up when your password has that kind of character. They are only a quick look. Length and randomness matter far more than ticking every box." aria-label="About these pills">?</button>
+      <span class="plchip" id="pl-ch-len">12+ chars</span>
+      <span class="plchip" id="pl-ch-low">Lowercase</span>
+      <span class="plchip" id="pl-ch-up">Uppercase</span>
+      <span class="plchip" id="pl-ch-num">Numbers</span>
+      <span class="plchip" id="pl-ch-sym">Symbols</span>
+      <span class="plchip" id="pl-ch-spc">Spaces</span>
+    </div>
+
+    <div class="crack-grid">
+      <div class="crack-box">
+        <div class="crack-top"><small>Online login (rate-limited · 100/hr)</small><button type="button" class="help" data-help="Websites lock or slow down accounts after a few failed tries (~100 guesses/hour), so online guessing is much slower than offline cracking." aria-label="About online login rate limits">?</button></div>
+        <b id="pl-ct-online">—</b>
+      </div>
+      <div class="crack-box">
+        <div class="crack-top"><small>1 GPU vs PBKDF2-310k (20k/s · your vault)</small><button type="button" class="help" data-help="Your Finance Dashboard uses PBKDF2-SHA-256 with 310,000 iterations, slowing a single high-end GPU down to ~20,000 guesses per second." aria-label="About 1 GPU vs PBKDF2-310k">?</button></div>
+        <b id="pl-ct-gpu1">—</b>
+      </div>
+      <div class="crack-box">
+        <div class="crack-top"><small>10-GPU rig vs PBKDF2-310k (200k/s)</small><button type="button" class="help" data-help="Estimated average crack time if an attacker steals your encrypted backup or database blob and runs a 10-GPU cracking rig (~200,000 guesses/sec) against PBKDF2-310k." aria-label="About 10-GPU rig cracking">?</button></div>
+        <b id="pl-ct-gpu10">—</b>
+      </div>
+      <div class="crack-box">
+        <div class="crack-top"><small>Fast raw hash / weak KDF (10B/s)</small><button type="button" class="help" data-help="Shows how fast a GPU rig (~10 billion guesses/sec) could crack this password if a poorly built site stored it with a fast raw hash (like plain MD5/SHA-256) instead of a slow KDF like PBKDF2." aria-label="About fast raw hash cracking">?</button></div>
+        <b id="pl-ct-fast">—</b>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="plcard">
+      <h2 class="card-title"><span class="title-with-help">Attacker Path &amp; Weakness Audit <button type="button" class="help" data-help="Uses dynamic programming to find the cheapest way an attacker can crack your password—combining ranked dictionaries, leetspeak, 2D keyboard walks, repeats, sequences, dates, and personal context." aria-label="About attacker path audit">?</button></span></h2>
+      <p class="card-sub">Finds the lowest-cost cracking path across dictionaries, walks, repeats, and dates.</p>
+      <div class="path-tokens" id="pl-path-tokens"></div>
+      <div class="findings" id="pl-findings-list">
+        <div class="finding">Type a password above to see the shortest attack path and recommendations.</div>
+      </div>
+    </section>
+
+    <section class="plcard">
+      <h2 class="card-title"><span class="title-with-help">Offline Generator <button type="button" class="help" data-help="Makes a brand-new random password or passphrase right here in your browser using its secure random generator. Nothing is sent or saved. A passphrase of 7 random words is about 83 bits, which is very strong and easier to remember than random symbols." aria-label="About the generator">?</button></span> <button type="button" class="plbtn" id="pl-gen-btn">⚡ Generate</button></h2>
+      <p class="card-sub">Uses your browser's local <code>crypto.getRandomValues()</code> CSPRNG.</p>
+      <div class="gen-tabs">
+        <button type="button" class="tab-btn pl-active" data-mode="words" id="pl-tab-words">Diceware Passphrase</button>
+        <button type="button" class="tab-btn" data-mode="chars" id="pl-tab-chars">Random Characters</button>
+      </div>
+      <div class="gen-controls" id="pl-ctrl-words">
+        <div class="row-ctrl">
+          <label for="pl-word-count">Words: <b id="pl-word-count-val">7</b></label>
+          <input type="range" id="pl-word-count" min="5" max="10" value="7">
+        </div>
+        <div class="checks-row">
+          <label><input type="checkbox" id="pl-word-cap" checked> Capitalize</label>
+          <label><input type="checkbox" id="pl-word-num" checked> Add number</label>
+          <label><input type="checkbox" id="pl-word-sym"> Add symbol</label>
+        </div>
+      </div>
+      <div class="gen-controls" id="pl-ctrl-chars" style="display:none;">
+        <div class="row-ctrl">
+          <label for="pl-char-len">Length: <b id="pl-char-len-val">18</b></label>
+          <input type="range" id="pl-char-len" min="12" max="40" value="18">
+        </div>
+        <div class="checks-row">
+          <label><input type="checkbox" id="pl-char-up" checked> A–Z</label>
+          <label><input type="checkbox" id="pl-char-num" checked> 0–9</label>
+          <label><input type="checkbox" id="pl-char-sym" checked> Symbols</label>
+        </div>
+      </div>
+      <div class="gen-out">
+        <span id="pl-gen-output">—</span>
+        <button type="button" class="plbtn-sec" id="pl-use-gen-btn">Test</button>
+        <button type="button" class="plbtn-sec" id="pl-copy-gen-btn">Copy</button>
+      </div>
+      <div class="gen-strength" id="pl-gen-strength"></div>
+    </section>
+  </div>
+
+
+    <section class="plcard">
+      <h2 class="card-title"><span class="title-with-help">Compare two passwords <button type="button" class="help" data-help="Type two passwords to see which is harder to guess and by how much. Both are tested the same way as the main tester, with the same personal context. Nothing is saved." aria-label="About this">?</button></span></h2>
+      <div class="row-ctrl" style="margin-bottom:10px"><span class="card-sub" style="margin:0">Which one is harder to guess?</span><span style="display:flex;gap:10px;align-items:center"><label class="pl-mini"><input type="checkbox" id="pl-cmp-show"> Show</label><button type="button" class="plbtn-sec" id="pl-cmp-use">Use tester's</button></span></div>
+      <div class="grid-2">
+        <div><input type="password" id="pl-cmp-a" class="pl-mi" autocomplete="off" spellcheck="false" placeholder="First password"><div class="pl-cres" id="pl-cmp-a-res"></div></div>
+        <div><input type="password" id="pl-cmp-b" class="pl-mi" autocomplete="off" spellcheck="false" placeholder="Second password"><div class="pl-cres" id="pl-cmp-b-res"></div></div>
+      </div>
+      <p class="card-sub" style="margin:10px 0 0;font-weight:600" id="pl-cmp-winner"></p>
+    </section>
+    <div class="grid-2">
+      <section class="plcard">
+        <h2 class="card-title"><span class="title-with-help">How to make it stronger <button type="button" class="help" data-help="Plain suggestions based on what the audit found in the password you typed in the tester above. They are advice, not rules." aria-label="About this">?</button></span></h2>
+        <ul class="pl-tips" id="pl-tips-list"></ul>
+      </section>
+      <section class="plcard">
+        <h2 class="card-title"><span class="title-with-help">How was this calculated? <button type="button" class="help" data-help="Shows how many bits each part of the password adds up to. The tool finds the cheapest way an attacker could guess it, and that total is the strength. More bits means exponentially harder." aria-label="About this">?</button></span><button type="button" class="plbtn-sec" id="pl-explain-toggle">Hide ▲</button></h2>
+        <div id="pl-explain-body"></div>
+      </section>
+    </div>
+    <div class="grid-2">
+      <section class="plcard">
+        <h2 class="card-title"><span class="title-with-help">Personal details check <button type="button" class="help" data-help="Warns if the password contains words from the personal-context box, the name part of your sign-in e-mail, or a year-like number. What you type is never saved." aria-label="About this">?</button></span></h2>
+        <div class="findings" id="pl-pers-list"></div>
+      </section>
+      <section class="plcard">
+        <h2 class="card-title"><span class="title-with-help">Do you still remember your passphrase? <button type="button" class="help" data-help="Checks that you still remember your vault passphrase while it is unlocked. It compares with the passphrase already in memory, and never shows, saves or logs it. If you forget it, nobody can recover your data." aria-label="About this">?</button></span></h2>
+        <p class="card-sub">Type your vault passphrase to check it. You only see Match or No match.</p>
+        <input type="password" id="pl-quiz-in" class="pl-mi" autocomplete="off" spellcheck="false" placeholder="Your vault passphrase">
+        <div style="margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="plbtn" id="pl-quiz-btn">Check</button><label class="pl-mini"><input type="checkbox" id="pl-quiz-show"> Show</label></div>
+        <div class="pl-quiz-res" id="pl-quiz-res" role="status"></div>
+        <p class="card-sub" style="margin:6px 0 0">Works only while the vault is unlocked. Nothing is saved or logged except the date of a successful check.</p>
+      </section>
+    </div>
+  <section class="plcard pl-vault">
+    <h2 class="card-title"><span class="title-with-help">🔐 Your dashboard vault, in plain words <button type="button" class="help" data-help="PBKDF2 is a lock that makes every password guess slow on purpose. Your vault repeats it 310,000 times per guess, so one graphics card manages only about 20,000 guesses a second. A longer passphrase is the real protection." aria-label="About the vault lock">?</button></span></h2>
+    <p class="card-sub" style="margin:0">Your data is locked with your master passphrase using PBKDF2 with 310,000 rounds, which slows every guess. For the master passphrase, use the generator for a 7-word passphrase (about 83 bits). This page never stores what you type.</p>
+  </section>
+</div>
     </div>
 
     <!-- HEALTH CHECK VIEW -->
@@ -1756,7 +1921,7 @@ window.addEventListener('load', function () {
     var box = document.getElementById('login-overlay');
     var styled = box && getComputedStyle(box).position === 'fixed';
     if (!styled && missing.indexOf('style.css') < 0) missing.push('style.css');
-    var BUILD = '2026-12-14-clear-device2', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
+    var BUILD = '2026-12-15-password-lab2', JS = ['state.js','helpers.js','accounts.js','vault.js','ledger.js','budgets.js','planning.js','views.js','health.js','startup.js'];
     if (document.documentElement.getAttribute('data-build') !== BUILD) missing.push('index.html (old version)');
     JS.forEach(function (f) { if (missing.indexOf(f) < 0 && (window.__build || {})[f] !== BUILD) missing.push(f + ' (old version - replace it with the one from the latest zip)'); });
     var need = ['showView', 'renderApp', 'switchAccount', 'saveToSupabase', 'renderInvestments', 'renderNetWorth', 'renderYearReview', 'openCategoryInLedger', 'renderHealthCheck', 'healthGo', 'hcMark', 'uiConfirm', 'uiPrompt', 'uiAlert', 'uiChoice'];
